@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Padel POV</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wdth,wght@50..125,300..800&display=swap">
+<link rel="stylesheet" href="tokens.css">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--dusk);color:var(--frame);font:550 1.1rem/1.35 var(--face)}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:4px solid var(--ball);outline-offset:3px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.top{position:fixed;inset:0 0 auto;display:flex;align-items:start;justify-content:space-between;gap:1.5rem;padding:clamp(1rem,2.4vw,2rem) clamp(1rem,3vw,2.75rem);z-index:3;pointer-events:none}.top>*{pointer-events:auto}
+.top p{max-width:23ch;font-size:clamp(1.05rem,1.45vw,1.32rem);line-height:1.28;text-wrap:pretty}
+.lang{display:flex;flex:none;margin:-.5rem -.6rem 0 auto}.lang button{min-width:44px;min-height:44px;font-weight:700}.lang [aria-pressed=true]{text-decoration:underline;text-decoration-thickness:4px;text-underline-offset:.3em}
+#tags{position:fixed;inset:0;z-index:2;transition:opacity .25s}
+.pov #tags{opacity:0;pointer-events:none}
+.tag{position:absolute;left:0;top:0;padding:0;min-width:34px}
+.tag i{position:absolute;inset:0;--b:2.5px;--c:var(--line);--n:26%;background:linear-gradient(var(--c) 0 0) 0 0/var(--n) var(--b),linear-gradient(var(--c) 0 0) 0 0/var(--b) 16%,linear-gradient(var(--c) 0 0) 100% 0/var(--n) var(--b),linear-gradient(var(--c) 0 0) 100% 0/var(--b) 16%,linear-gradient(var(--c) 0 0) 0 100%/var(--n) var(--b),linear-gradient(var(--c) 0 0) 0 100%/var(--b) 16%,linear-gradient(var(--c) 0 0) 100% 100%/var(--n) var(--b),linear-gradient(var(--c) 0 0) 100% 100%/var(--b) 16%;background-repeat:no-repeat}
+.tag:hover i,.tag:focus-visible i{--c:var(--ball);--b:5px}
+.tag span{position:absolute;left:50%;bottom:calc(100% + 5px);transform:translateX(-50%);white-space:nowrap;text-align:center;color:var(--line);background:var(--frame);padding:.22rem .5rem .3rem;font-size:1rem;line-height:1.15;font-stretch:88%}
+.tag:hover span,.tag:focus-visible span{background:var(--ball);color:var(--frame)}
+.tag b{display:block;font-weight:750;font-size:1.1rem}
+.pov-ui{position:fixed;inset:auto 0 0;z-index:3;display:none;align-items:end;justify-content:space-between;gap:1rem 2rem;flex-wrap:wrap;padding:1.2rem clamp(1rem,3vw,2.75rem) max(1.2rem,env(safe-area-inset-bottom));background:var(--frame);color:var(--line);opacity:.999}
+.pov .pov-ui{display:flex}.pov .top p{display:none}
+#who{font-size:clamp(1.7rem,3.3vw,3.1rem);line-height:1;font-weight:750;font-stretch:112%;letter-spacing:-.02em}
+#fact{font-variant-numeric:tabular-nums;margin-top:.45rem;min-height:1.35em}
+.acts{display:flex;gap:.8rem}.acts button{padding:.8rem 1.15rem;font-weight:700;min-height:48px;border:2.5px solid var(--line)}
+.acts #back{background:var(--ball);border-color:var(--ball);color:var(--frame)}
+.top .ex{font-size:1rem;margin-top:.7rem}
+@media (max-width:900px){.top p{max-width:36ch}}
+@media (max-width:700px){.tag span{font-size:.875rem;padding-inline:.3rem}.tag b{font-size:.95rem}.acts{width:100%}.acts button{flex:1;padding-inline:.6rem}}
+</style>
+</head>
+<body>
+<h1 class="sr" data-t="h"></h1>
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="top"><div class="intro"><p data-t="p"></p><p class="ex" data-t="ex"></p></div><div class="lang" role="group" aria-label="Idioma / Language"><button data-l="es" title="Español">ES</button><button data-l="en" title="English">EN</button></div></div>
+<div id="tags"></div>
+<div class="pov-ui"><div><p id="who" role="status"></p><p id="fact"></p></div><div class="acts"><button id="slow"></button><button id="back" data-t="back"></button></div></div>
+<script src="key-screen.js"></script>
+</body>
+</html>

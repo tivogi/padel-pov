@@ -1,0 +1,10 @@
+/* A padel court at dusk. Yellow belongs to the ball and to whatever is active, nothing else. */
+:root {
+  --turf: #2456bf;
+  --line: #f5f7f2;
+  --ball: #d6f24b;
+  --glass: #a9d3d8;
+  --frame: #1b2a3a;
+  --dusk: #f0a07f;
+  --face: "Saira", system-ui, sans-serif;
+}

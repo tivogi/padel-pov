@@ -71,8 +71,7 @@ def solve(
 ) -> Flight | None:
     """The best path for the ball seen at `times` (seconds from the hit) until `end`.
 
-    `start_near` and `end_near` are the places of the players who hit. They are a gentle hint,
-    used for drawing and never when measuring how good this is.
+    `start_near` and `end_near` are where the players who hit were standing. Without them a short flat shot fits many different depths.
     """
     seen = ~np.isnan(pixels).any(1)
     times, pixels = times[seen], pixels[seen]

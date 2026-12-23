@@ -1,12 +1,12 @@
 # Padel POV
 
-A video of a padel point, filmed from the stand, becomes a 3D replay that you can watch from the eyes of any player.
+A real padel point, labelled from a single camera, becomes a 3D replay that you can watch from the eyes of any player.
 
 Read `docs/ARCHITECTURE.md` before changing the vision pipeline or the contract, and `docs/DESIGN.md` before changing anything visible. Decisions live in `docs/adr/`.
 
 ## Rules
 
-1. Only videos filmed by the owner or used with written permission. No clips from broadcasts or the internet, not even for tests.
+1. No footage in the repo or on the page: no frames, no clips, no names of players. Only open labels with their credit (ADR 0005). Nothing is downloaded from YouTube.
 2. Everything on screen is either measured or marked as estimated. The height of the ball from one camera is always estimated.
 3. Units are metres and seconds. The origin is the centre of the court at ground level, x to the right, y up, z towards the camera.
 4. `contracts/match.schema.json` is the only link between Python and the viewer. Change the schema first, then both sides.
@@ -18,10 +18,23 @@ Read `docs/ARCHITECTURE.md` before changing the vision pipeline or the contract,
 ## Commands
 
 ```
+cd vision
+uv sync --group model
+uv run pytest                       # seconds
+uv run ppv fetch                    # labels, 70 MB, once
+uv run ppv evaluate                 # women's final only, for working
+uv run ppv evaluate --open-test     # the report, about three minutes
+uv run ppv point --list             # points of the men's final
+uv run ppv point --number 27 --out ../contracts/examples/point.json
+```
+
+The men's final is the closed test and it is already open: never tune anything with it. `ppv` runs six processes: one command at a time.
+
+```
 npx esbuild design/key-screen.src.js --bundle --minify --format=iife --outfile=design/key-screen.js
 ```
 
-It needs `three` 0.188 installed. The pipeline commands are added in stage 02.
+It needs `three` 0.188 installed.
 
 ## Done means
 

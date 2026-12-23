@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "match.schema.json",
+  "title": "One point of padel, ready to be watched in 3D",
+  "description": "Metres, from the centre of the court at ground level: x to the right, y up, z towards the camera. A place on the floor is [x, z] and a place in the air is [x, y, z]. Every list has one entry per frame. What is not known is null, never a repeated value.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "source", "fps", "frames", "court", "players", "ball", "hits", "bounces"],
+  "properties": {
+    "version": { "const": 1 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "credit", "licence", "url", "first_frame"],
+      "properties": {
+        "name": { "type": "string" },
+        "credit": { "type": "string" },
+        "licence": { "type": "string" },
+        "url": { "type": "string" },
+        "first_frame": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "fps": { "type": "number", "exclusiveMinimum": 0 },
+    "frames": { "type": "integer", "minimum": 2 },
+    "court": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "length", "net", "glass", "fence"],
+      "properties": {
+        "width": { "const": 10 },
+        "length": { "const": 20 },
+        "net": { "type": "number" },
+        "glass": { "type": "number" },
+        "fence": { "type": "number" }
+      }
+    },
+    "players": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["side", "feet", "eyes", "joints"],
+        "properties": {
+          "side": { "enum": ["far", "near"] },
+          "feet": { "type": "array", "items": { "$ref": "#/$defs/pair" } },
+          "eyes": {
+            "description": "Height of the eyes, measured from the head in the image.",
+            "type": "array",
+            "items": { "type": ["number", "null"], "minimum": 0.5, "maximum": 2.4 }
+          },
+          "joints": {
+            "description": "17 joints in COCO order as [x, y], on the vertical plane through the feet. The depth of an arm is not known.",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                { "type": "null" },
+                {
+                  "type": "array",
+                  "minItems": 17,
+                  "maxItems": 17,
+                  "items": { "$ref": "#/$defs/pair" }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ball": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "seen"],
+      "properties": {
+        "path": {
+          "description": "Always estimated: one camera cannot measure height. It comes from physics.",
+          "type": "array",
+          "items": {
+            "anyOf": [
+              { "type": "null" },
+              { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+            ]
+          }
+        },
+        "seen": {
+          "description": "Whether the ball was visible in that frame, or only the physics says it was there.",
+          "type": "array",
+          "items": { "type": "boolean" }
+        }
+      }
+    },
+    "hits": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["frame", "player", "stroke", "sure"],
+        "properties": {
+          "frame": { "type": "integer", "minimum": 0 },
+          "player": { "type": "integer", "minimum": 0, "maximum": 3 },
+          "stroke": { "enum": ["Serve", "Smash", "Forehand", "Backhand", "Other"] },
+          "sure": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "bounces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["time", "surface", "at"],
+        "properties": {
+          "time": { "type": "number", "minimum": 0 },
+          "surface": { "enum": ["floor", "left", "right", "far", "near"] },
+          "at": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "pair": {
+      "anyOf": [
+        { "type": "null" },
+        { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
+      ]
+    }
+  }
+}

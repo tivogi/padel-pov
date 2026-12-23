@@ -12,7 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import arcs, broadcast, clock, hits, labels, signals, strokes
+from . import arcs, broadcast, clock, hits, labels, rally, signals, strokes
 from .hits import Contact
 from .labels import STROKES, Match
 
@@ -104,7 +104,9 @@ def measure(data: Prepared, scores: np.ndarray, namer=None, named=None) -> dict:
         contacts = hits.refine_contacts(marked, scores)
         parts = (data.rows, data.names, data.players, data.scene)
         named = namer.predict(strokes.examples(contacts, *parts)[0])
-        calls = namer.predict(strokes.examples(found, *parts)[0]).argmax(1)
+        named_found = namer.predict(strokes.examples(found, *parts)[0])
+        rally.remember(data.match.name, found, named_found)
+        calls = named_found.argmax(1)
         matched, _ = hits.pair_up(found, marked)
         right = sum(calls[i] == kind[j] for j, i in matched.items())
         result["found_and_named"] = 2 * right / (len(found) + len(marked))

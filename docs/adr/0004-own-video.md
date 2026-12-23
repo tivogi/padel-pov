@@ -1,6 +1,6 @@
 # 0004. Only our own video or with written permission
 
-**Status:** accepted, 2026-12-23
+**Status:** replaced by [0005](0005-open-labels.md), 2026-12-23
 
 ## Context
 

@@ -16,6 +16,7 @@ from .labels import Hit
 SEED = 7
 CONTACT = 2  # frames around the contact that count as the same hit when learning
 CARE = 3  # frames around a marked hit where nothing is taught
+SLACK = 3  # frames outside a marked hit where a finding still counts, as the protocol says
 
 
 @dataclass(frozen=True)
@@ -181,7 +182,7 @@ def rule_scores(players, reach: float, turn: float) -> np.ndarray:
     return np.where((near < reach) & (bend > turn), 0.75 + 0.2 * np.tanh(bend), 0.0)
 
 
-def pair_up(found: list[Contact], hits, slack: int = 3) -> tuple[dict[int, int], list[int]]:
+def pair_up(found: list[Contact], hits, slack: int = SLACK) -> tuple[dict[int, int], list[int]]:
     """Matches each finding with one marked hit. A second finding in the same hit is an error."""
     matched: dict[int, int] = {}
     extra = []
@@ -199,7 +200,7 @@ def pair_up(found: list[Contact], hits, slack: int = 3) -> tuple[dict[int, int],
     return matched, extra
 
 
-def f1(found: list[Contact], hits: tuple[Hit, ...], slack: int = 3) -> dict[str, float]:
+def f1(found: list[Contact], hits: tuple[Hit, ...], slack: int = SLACK) -> dict[str, float]:
     matched, _ = pair_up(found, hits, slack)
     good = len(matched)
     precision, recall = good / max(1, len(found)), good / max(1, len(hits))

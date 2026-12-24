@@ -1,9 +1,11 @@
 """Identity of the players, the clock of the video, and the sequence of hits."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
-from ppv import clock, hits, signals, strokes, tracks
+from ppv import clock, flights, hits, signals, strokes, tracks
 from ppv.hits import Contact, Rules
 from ppv.labels import Hit
 
@@ -134,3 +136,27 @@ def test_the_mirror_of_the_mirror_is_the_original():
     assert strokes.mirror(once, names) == pytest.approx(rows)
     assert once[:, 0] == pytest.approx(-rows[:, 1])
     assert once[:, 2] == pytest.approx(rows[:, 3])
+
+
+def grouped(*found, cut=()):
+    match = SimpleNamespace(cut=np.isin(np.arange(2000), [0, *cut]))
+    groups = flights.split(match, [(Contact(f, s), name, 1.0) for f, s, name in found])
+    return [[item[0].frame for item in g] for g in groups]
+
+
+def test_a_lob_that_takes_long_does_not_cut_the_point():
+    lob = [(0, 0, "Serve"), (30, 2, "Forehand"), (30 + 90, 0, "Smash"), (140, 3, "Backhand")]
+    assert grouped(*lob) == [[0, 30, 120, 140]]
+
+
+def test_a_serve_a_cut_or_a_long_silence_begin_a_point():
+    a, b = [(0, 0, "Serve"), (30, 2, "Forehand")], [(130, 0, "Serve"), (160, 2, "Backhand")]
+    assert grouped(*a, *b) == [[0, 30], [130, 160]]
+    c = [(60, 0, "Forehand"), (90, 3, "Forehand")]
+    assert grouped(*a, *c, cut=[50]) == [[0, 30], [60, 90]]
+    d = [(200, 0, "Forehand"), (230, 3, "Forehand")]
+    assert grouped(*a, *d) == [[0, 30], [200, 230]]
+
+
+def test_the_ball_that_bounces_before_a_serve_is_not_another_serve():
+    assert grouped((0, 1, "Serve"), (15, 1, "Serve"), (50, 2, "Forehand")) == [[15, 50]]

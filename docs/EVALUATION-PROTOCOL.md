@@ -74,3 +74,39 @@ The men's final was already opened once, for the hits. For the ball this is a se
 ## Written before looking
 
 Women's final: 21 cm without the players and 15 with them in simulation; 1.2 m from the player against 1.5 for the rival; 1.8 pixels in covered frames against 3.0 for the cubic; balls under the net from 10% to 1%. I expect the men's to be a little worse, because they hit harder.
+
+---
+
+# Third round, written before measuring it on the men's final
+
+## What a second outside review found
+
+- The table of strict scores named its own thresholds wrong: "two frames" was three, both outside the stretch and from its middle. The headline does not move, but the row from the middle was better than it said.
+- "The ball disappears around every hit" was false: it disappeared around half of them, for five frames, and a straight line fills up to seven.
+- The simulation was easier than a real point: every hit was found, frames went missing one by one, there were no lobs, no fast smashes and no serves, spin did not change the bounce, and the noise had the same size as the margins of the solver. The error at the moment of the hit, the one the page is about, was never reported.
+- Where a player stands was worked out as if ankles touched the floor. They are a hand above it, and from this camera that is 24 cm on the near side and 38 on the far one.
+- A point that ended in the net was drawn as a ball that crossed it. The solver took the longest last flight that agreed with the image, without asking whether a ball can do that.
+- Points were cut after three seconds without a hit. A high lob lasts longer, so some points began in the middle.
+
+## What changes
+
+- A point begins with a serve, a jump of the video, or after five seconds without a hit.
+- The solver knows that no ball leaves a bounce faster than it came, and that a racket does not fit under a ball that rolls. A last flight that breaks the rules of physics is refused, and a ball that stays by the net ends there.
+- Players stand where the line of sight crosses the height of an ankle. No joint goes under the floor.
+- The simulator has serves, lobs up to 11 m, smashes up to 36 m/s, and bounces that depend on the spin and the speed.
+
+The model that finds the hits, the one that names strokes, and the rules are the same, bit by bit. Their numbers on the men's final cannot change.
+
+## What is measured now
+
+1. **Hits:** the score for every tolerance from 0 to 5 frames, both outside the stretch and from its middle. The ball hidden around every hit, for 5 frames and for 11, which is more than a straight line may cross.
+2. **Strokes:** the table with its fifth row, "Other".
+3. **Simulated points:** 120 points of five shots. The headline is the hard case: missing frames copied from real points of the women's final, and hits lost, invented, late and badly named as often as the detector does it there. The easy cases are reported next to it. Error over the path and at the hits, with 95% intervals drawing whole points.
+4. **Real points, in metres.** The marks of the ball around every floor bounce are covered, seven frames each, and the point is solved without them. A ball that touches the floor has a known height, so its mark there gives its place in metres: that is the truth. The rival follows the marks of each side in a straight line. Only bounces with a clear turn in the image count, and it is the solver, with all the marks, who says that they were on the floor.
+5. **Real points, the checks of the second round,** now without the height of each stroke for the solver that knows nothing about the players.
+
+For the ball this is a third look at the men's final. Nothing was adjusted on it.
+
+## Written before looking
+
+Women's final: covered bounces within 14 cm (0.13 to 0.16) in 191 bounces, against 77 cm for the straight lines. Simulated, hard case, with 24 points: 16 cm along the path (0.13 to 0.19) and 28 at the hits, with one in ten above 62. I expect the same for the men, within the interval, and a clear fall when the ball is hidden for 11 frames around every hit.

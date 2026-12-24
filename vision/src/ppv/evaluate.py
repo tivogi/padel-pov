@@ -17,6 +17,10 @@ from .labels import STROKES, Match
 DOCS = Path(__file__).resolve().parents[3] / "docs"
 FOLDS = 5
 DRAWS = 1000
+STRICT = range(6)  # frames of tolerance, to see how much the score depends on them
+# Frames without ball around every hit: five are a body in the way, and eleven are more than a
+# straight line is allowed to cross.
+GONE = (5, 11)
 # The baseline, with the best numbers it can have on the women's final.
 REACH, TURN = 0.5, 0.05
 
@@ -108,8 +112,12 @@ def measure(data: Prepared, scores: np.ndarray, named: tuple[np.ndarray, np.ndar
     rally.remember(data.match.name, found, named[1])
     return {
         "hits": hits.f1(found, marked) | {"interval": interval(found, data)},
-        "no_tolerance": hits.f1(found, marked, slack=0)["f1"],
-        "near_the_middle": 2 * sum(c <= 3 for c in centres) / (len(found) + len(marked)),
+        "tolerance": {
+            "outside": [hits.f1(found, marked, slack=k)["f1"] for k in STRICT],
+            "middle": [
+                2 * sum(c <= k for c in centres) / (len(found) + len(marked)) for k in STRICT
+            ],
+        },
         "mark_frames": float(np.median([h.last - h.first + 1 for h in marked])),
         "without_rules": hits.f1(loose, marked) | {"lost_by_the_rules": len(lost)},
         "simple_rule": hits.f1(rule, marked),
@@ -135,6 +143,8 @@ def name_quality(kind: np.ndarray, guess: np.ndarray) -> dict:
     areas = {s: float(roc_auc_score(kind == i, guess[:, i])) for i, s in enumerate(STROKES)}
     table = np.zeros((4, 4), int)
     np.add.at(table, (kind[four], called), 1)
+    whole = np.zeros((5, 5), int)
+    np.add.at(whole, (kind, guess.argmax(1)), 1)
     shares = np.bincount(kind[four], minlength=4)
     return {
         "auc": areas,
@@ -142,7 +152,8 @@ def name_quality(kind: np.ndarray, guess: np.ndarray) -> dict:
         "accuracy_four": float((called == kind[four]).mean()),
         "balanced_four": float(np.mean(np.diag(table) / table.sum(1))),
         "always_the_commonest": float(shares.max() / shares.sum()),
-        "table": table.tolist(),
+        "accuracy_all": float(np.trace(whole) / whole.sum()),
+        "table": whole.tolist(),
         "examples": len(kind),
     }
 
@@ -186,24 +197,24 @@ def worse(match: Match, how: str) -> Match:
         wrong = rng.random(len(ball)) < 0.03
         ball[wrong] = rng.uniform((300, 100), (1600, 1000), (wrong.sum(), 2))
         pose += rng.normal(0, 5, pose.shape)
-    elif how == "ball_hidden_at_hits":
+    elif how.startswith("ball_gone_at_hits_"):
+        half = int(how.rsplit("_", 1)[1]) // 2
         for hit in match.hits:
-            if rng.random() < 0.5:
-                middle = (hit.first + hit.last) // 2
-                ball[max(0, middle - 2) : middle + 3] = np.nan
+            middle = (hit.first + hit.last) // 2
+            ball[max(0, middle - half) : middle + half + 1] = np.nan
     return replace(match, ball=ball, pose=pose)
 
 
 def with_worse_inputs(finder, match: Match) -> dict:
     out = {}
-    for how in ("ball_missing_30", "noisy", "ball_hidden_at_hits"):
+    for how in ("ball_missing_30", "noisy", *(f"ball_gone_at_hits_{k}" for k in GONE)):
         data = Prepared.of(worse(match, how))
         found = hits.decode(hits.score(finder, data.rows), data.scene)
         out[how] = hits.f1(found, match.hits)["f1"]
     return out
 
 
-def run(open_test: bool, simulations: int = 80) -> dict:
+def run(open_test: bool, simulations: int = 120) -> dict:
     warnings.filterwarnings("ignore", message="X does not have valid feature names")
     women = Prepared.of(labels.load("women"))
     finder, namer, inside, named = learn(women)
@@ -220,9 +231,8 @@ def run(open_test: bool, simulations: int = 80) -> dict:
         back, *_ = learn(men)
         found = hits.decode(hits.score(back, women.rows), women.scene)
         report["swapped"] = hits.f1(found, women.match.hits)
-    found = rally.recall(match.name)
-    contacts, calls = [f[0] for f in found], [f[1] for f in found]
-    report["ball"] = flights.measure(match, contacts, calls, simulations)
+    teacher = women.match, rally.recall(women.match.name)
+    report["ball"] = flights.measure(match, rally.recall(match.name), teacher, simulations)
     return report
 
 

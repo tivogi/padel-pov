@@ -86,3 +86,26 @@ def test_a_missing_player_is_not_invented():
     body = bodies.lift(VIEW, pose, place)
     assert np.isnan(body.joints[12:28]).all()
     assert not np.isnan(body.joints[:8]).any()
+
+
+def test_ankles_are_a_hand_above_the_floor_and_the_place_takes_it_into_account():
+    for along in (4.0, 16.0):
+        place = np.tile([3.0, along], (12, 1))
+        pose = seen(np.stack([person(p) for p in place]))
+        assert bodies.stand(VIEW, pose) == pytest.approx(place, abs=0.12)
+
+
+def test_a_foot_in_the_air_does_not_take_the_player_away():
+    solid = np.stack([person([3.0, 5.0])] * 12)
+    solid[:, R_ANK, 2] += 0.35
+    flat = VIEW.on_plane(VIEW.project(solid[:, R_ANK]), axis=2, value=bodies.ANKLE)
+    assert flat[0, 1] < 4.0
+    assert abs(bodies.stand(VIEW, seen(solid))[0, 1] - 5.0) < 0.45
+
+
+def test_no_joint_goes_under_the_floor(walk):
+    _, place, _ = walk
+    solid = np.stack([person(p) for p in place])
+    # Told to stand a metre too far, the feet would have to sink to stay where they were seen.
+    body = bodies.lift(VIEW, seen(solid), place + [0, -1.0])
+    assert body.joints[..., 2].min() > bodies.LOWEST - 1e-6

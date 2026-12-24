@@ -42,7 +42,7 @@ class Match:
     name: str
     pose: np.ndarray  # frame, slot, joint, (x, y) in pixels
     box: np.ndarray  # frame, slot, (x, y, w, h) in pixels
-    feet: np.ndarray  # frame, slot, (x, y) in metres
+    feet: np.ndarray  # frame, slot, (x, y) in metres. Rough: see `bodies.stand`
     ball: np.ndarray  # frame, (x, y) in pixels
     cut: np.ndarray  # frame: True when the video jumps just before it
     stored: np.ndarray  # frame: its number in the published labels
@@ -158,6 +158,8 @@ def _renumber(hits: tuple[Hit, ...], stored: np.ndarray) -> tuple[Hit, ...]:
 
 
 def _on_floor(flat, joints, box) -> np.ndarray:
+    """The ankles as if they touched the floor: enough to tell the four players apart, and what
+    the model that finds the hits learned from. Where they really stand is in `bodies.stand`."""
     ankles = joints[list(ANKLES)]
     if np.isnan(ankles).all():
         point = np.array([box[0] + box[2] / 2, box[1] + box[3]])

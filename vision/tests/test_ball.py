@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from test_camera import make_camera
 
-from ppv import arcs, broadcast, physics
+from ppv import arcs, broadcast, flights, physics
 
 VIEW = broadcast.fit(*broadcast.marks(), make_camera(2900, (5, 38, 8.3)))
 
@@ -53,3 +53,51 @@ def test_random_shots_cross_the_net_and_bounce_on_the_floor_first():
         _, path, bounces = physics.random_shot(rng)
         assert path[:, 2].min() > -0.01
         assert not bounces or bounces[0][1] == "floor"
+
+
+def test_a_bounce_never_creates_energy_whatever_the_spin():
+    rng = np.random.default_rng(3)
+    for _ in range(200):
+        world = physics.World.draw(rng)
+        speed = rng.uniform((-20, -20, -15), (20, 20, -1))
+        spin = rng.normal(0, 150, 3)
+        after, turned = physics.rebound(speed, spin, 2, 1.0, world.floor, world)
+        energy = [
+            v @ v + physics.HOLLOW * physics.BALL_RADIUS**2 * (w @ w)
+            for v, w in ((speed, spin), (after, turned))
+        ]
+        assert energy[1] <= energy[0] * (1 + 1e-9)
+        assert after[2] > 0
+
+
+def test_topspin_comes_out_of_the_floor_faster_than_backspin():
+    # A ball that travels along y and turns forward has its spin along -x.
+    top, back = (
+        physics.rebound([0, 12, -6], [turn, 0, 0], 2, 1.0, 0.6, physics.PLAIN)[0][1]
+        for turn in (-250.0, 250.0)
+    )
+    assert top > back + 1
+
+
+def test_a_simulated_point_begins_with_a_serve_in_the_box_across():
+    for seed in range(8):
+        point = physics.random_point(np.random.default_rng(seed), 3)
+        assert point.kinds[0] == "serve"
+        floor = np.flatnonzero(point.path[:, 2] < physics.BALL_RADIUS + 0.004)[0]
+        start, lands = point.path[0], point.path[floor]
+        assert (start[0] > 5) != (lands[0] > 5)
+        assert (start[1] > 10) != (lands[1] > 10)
+        assert abs(lands[1] - 10) < 6.95
+
+
+def test_the_floor_of_a_bounce_is_read_from_the_turn_of_its_marks():
+    times, path, bounces = physics.fly([3, 17, 1.0], [1, -14, 2], 1.1)
+    frames, _, pixels = film(path, times, 1.1)
+    middle = int(np.argmin(abs(frames - bounces[0][0])))
+    window = slice(middle - flights.AROUND, middle + flights.AROUND + 1)
+    when, place = flights.landing(VIEW, frames[window], pixels[window])
+    assert when == pytest.approx(bounces[0][0], abs=0.02)
+    truly = np.array([np.interp(bounces[0][0], times, path[:, k]) for k in range(2)])
+    assert np.linalg.norm(place[:2] - truly) < 0.05
+    # A ball that flies without touching anything has no turn to read.
+    assert flights.landing(VIEW, frames[2:9], pixels[2:9]) is None

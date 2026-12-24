@@ -47,10 +47,10 @@ def main() -> None:
         for name, quality in rally.write_viewer():
             print(name, json.dumps(quality), flush=True)
     elif options.command == "point":
-        from . import rally
+        from . import flights, rally
 
         match = labels.load(options.match)
-        found = rally.points(match, rally.recall(match.name))
+        found = flights.split(match, rally.recall(match.name))
         if options.list:
             for number, hits in enumerate(found):
                 print(f"{number:3} {len(hits):3} hits  {' '.join(h[1] for h in hits)}")

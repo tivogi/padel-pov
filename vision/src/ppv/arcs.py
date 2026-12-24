@@ -18,7 +18,7 @@ from . import court
 from .camera import Camera
 
 GRAVITY = 9.81
-RADIUS = 0.0325
+RADIUS = court.BALL
 # Drag of a padel ball: half * air * coefficient * area / mass, in 1/m.
 DRAG = 0.5 * 1.2 * 0.55 * np.pi * RADIUS**2 / 0.0577
 PIXEL_NOISE = 3.0

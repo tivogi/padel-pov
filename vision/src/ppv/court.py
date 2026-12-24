@@ -10,6 +10,7 @@ NET_CENTRE = 0.88
 NET_POST = 0.92
 GLASS = 3.0
 FENCE = 4.0
+BALL = 0.0325  # radius of the ball
 
 # Points of the floor that a camera behind the glass can see and a person can mark.
 FLOOR_POINTS = np.array(

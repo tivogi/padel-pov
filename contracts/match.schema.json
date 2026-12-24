@@ -16,11 +16,11 @@
     "ball",
     "hits",
     "bounces",
-    "last_flight"
+    "ending"
   ],
   "properties": {
     "version": {
-      "const": 2
+      "const": 3
     },
     "source": {
       "type": "object",
@@ -304,9 +304,32 @@
         }
       }
     },
-    "last_flight": {
-      "description": "Whether the ball is followed after the last hit. When false, the point is cut there because the camera did not see enough.",
-      "type": "boolean"
+    "ending": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "how",
+        "won"
+      ],
+      "properties": {
+        "how": {
+          "enum": [
+            "net",
+            "in",
+            "out",
+            "unseen"
+          ],
+          "description": "What the ball did after the last hit: the net stopped it, it was good and nobody answered, it touched a wall before the floor, or the camera did not see enough and the point is cut at the last hit."
+        },
+        "won": {
+          "enum": [
+            "far",
+            "near",
+            null
+          ],
+          "description": "The pair that wins the point by the rules, worked out from the last flight. Nobody marked the score in the data."
+        }
+      }
     }
   },
   "$defs": {

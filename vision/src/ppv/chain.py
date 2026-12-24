@@ -7,7 +7,7 @@ where the ball was at each hit and bounce, when each of them happened, and how f
 
 What ties the chain, besides the pixels:
   - each arc begins where the one before ends;
-  - a bounce happens on its surface and gives back part of the speed;
+  - a bounce happens on its surface and gives back part of the speed, never more than it got;
   - a shot goes over the net and lands on the side of whoever hits next;
   - a hit happens near the player who made it, close to the moment the detector found.
 
@@ -32,7 +32,10 @@ MEETS = 0.01  # metres
 HIT_MOMENT = 0.06  # seconds: how well the detector knows the moment of a hit
 SPIN = 1.5  # m/s2: how much a spinning ball strays from a plain one
 CLEARS = 0.05  # metres of tolerance at the net, the floor and the glass
+BOUNCIEST = 0.88  # share of the speed across a surface that no padel ball gives back
+GAINS = 0.2  # m/s of tolerance for a ball that leaves a bounce faster than that
 OVER = 0.3  # metres that a racket can reach over the net
+LIFTS = 0.12  # metres: a racket does not fit under a lower ball
 OUTLIER = 9.0  # pixels: from here on a mark counts less and less
 SETTLED = 1e-3
 SHORTEST = 0.03  # seconds that any arc lasts
@@ -373,6 +376,23 @@ class _Problem:
                 (chain.speed[on + 1].ravel() - come[0]) / margin,
                 [*entries, (following, 1 / margin)],
             )
+            # Neither faster than it came, nor higher than a ball can bounce.
+            across = (OWN * (on + 1) + 3 + layout.axis, np.arange(len(on)), layout.axis)
+            for most, whole in ((1.0, True), (BOUNCIEST, False)):
+                come = arriving.reshape(len(arriving), count, 3)[:, on]
+                leave = chain.speed[on + 1]
+                if whole:
+                    came, left = np.linalg.norm(come, axis=2), np.linalg.norm(leave, axis=1)
+                    turns = leave / np.maximum(left, 1e-6)[:, None]
+                    following = [(OWN * (on + 1) + 3 + j, turns[:, j]) for j in range(3)]
+                else:
+                    came = np.abs(come[:, across[1], across[2]])
+                    left = np.abs(leave[across[1], across[2]])
+                    following = [(across[0], np.sign(leave[across[1], across[2]]))]
+                too_much = np.maximum(left - most * came[0], 0)
+                counts = (too_much > 0) / GAINS
+                entries = [(c, -most * s * counts) for c, s in own(came, on)]
+                add(too_much / GAINS, [*entries, *((c, s * counts) for c, s in following)])
         # Hits: when, at what height, on which side and near whom.
         moments = layout.moments
         found = np.array([h.time for h in self.hits])
@@ -394,6 +414,8 @@ class _Problem:
             if over > 0:
                 target[1] = court.NET - OVER * way
             add((place - target) * scale, [(c, s * scale) for c, s in entries])
+            scale = np.array([0, 0, 1 / CLEARS if place[2] < LIFTS else 0])
+            add((place - LIFTS) * scale, [(c, s * scale) for c, s in entries])
             if hit.feet is not None:
                 scale = np.array([1 / hit.reach, 1 / hit.reach, 0])
                 add((place - hit.guess) * scale, [(c, s * scale) for c, s in entries])

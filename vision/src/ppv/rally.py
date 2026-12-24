@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -14,13 +15,14 @@ SCHEMA = Path(__file__).resolve().parents[3] / "contracts" / "match.schema.json"
 CREDIT = "PadelTracker100, Bada-Nerin et al., 2025"
 URL = "https://doi.org/10.5281/zenodo.17020011"
 TITLES = {"women": "Women's final, Barcelona 2022", "men": "Men's final, Barcelona 2022"}
-# Complete points that end in view, chosen by hand among the ones that were rebuilt best.
+# Chosen by hand to tell four different stories, and not at random: only among the points that
+# begin with a serve, whose ending was seen, and where the ball does nothing impossible.
 VIEWER = SCHEMA.parents[1] / "web" / "public" / "points"
 SHOWN = {
-    "women-1": ("women", 2),
-    "men-1": ("men", 8),
-    "women-2": ("women", 6),
-    "men-2": ("men", 39),
+    "men-1": ("men", 16),
+    "women-1": ("women", 4),
+    "women-2": ("women", 28),
+    "men-2": ("men", 10),
 }
 CENTRE = np.array([court.WIDTH / 2, court.NET])
 AROUND = 8  # frames of a body around a hit
@@ -28,6 +30,9 @@ FINE = 4  # places of the ball for each frame
 # After the last hit nobody says where the ball went, so it is followed while the camera sees it.
 LAST_FLIGHT = (0.5, 1.6)  # seconds
 WELL_SEEN = 6.0  # pixels
+RESTS = 10  # frames that a ball stays by the net when the net stopped it
+LOWEST_NET = court.NET_CENTRE - 0.03  # metres: what a ball that brushes the tape can lose
+FASTEST = 1.02  # nobody gives a ball speed at a bounce; the rest is rounding
 
 
 def remember(name: str, found: list[Contact], calls: np.ndarray, folder: Path = DATA / "cache"):
@@ -46,28 +51,15 @@ def recall(name: str, folder: Path = DATA / "cache") -> list[tuple[Contact, str,
     return [(Contact(f, s), k, p) for f, s, k, p in json.loads(path.read_text(encoding="utf-8"))]
 
 
-def points(match: Match, found) -> list[list]:
-    """The hits grouped by point of the match."""
-    scene = np.cumsum(match.cut)
-    groups, last = [], None
-    for item in found:
-        frame = item[0].frame
-        if last is None or scene[last] != scene[frame] or frame - last > 3 * clock.FPS:
-            groups.append([])
-        groups[-1].append(item)
-        last = frame
-    return [g for g in groups if len(g) > 1]
-
-
-def near_the_hand(match: Match, camera, hits: list) -> list[chain.Hit]:
+def near_the_hand(match: Match, camera, ground: np.ndarray, hits: list) -> list[chain.Hit]:
     """Where each hit can be: at one racket from the wrist of whoever hits."""
     spots = []
     for contact, stroke, _ in hits:
-        spot = flights.feet_near(match, contact, stroke)
+        spot = flights.feet_near(ground, contact, stroke)
         first, last = max(0, contact.frame - AROUND), contact.frame + AROUND + 1
         slot = contact.slot
         body = bodies.lift(
-            camera, match.pose[first:last, slot], bodies.steady(match.feet[first:last, slot], 9)
+            camera, match.pose[first:last, slot], bodies.steady(ground[first:last, slot], 9)
         )
         here = body.joints[contact.frame - first]
         ball = match.ball[max(0, contact.frame - 1) : contact.frame + 2]
@@ -90,10 +82,54 @@ def near_the_hand(match: Match, camera, hits: list) -> list[chain.Hit]:
     return spots
 
 
-def follow(match: Match, camera, hits: list) -> tuple[chain.Solution, bool]:
-    """The ball through the whole point, and whether the flight after the last hit is there too."""
+def netted(camera, pixels: np.ndarray, side: int) -> tuple[int, np.ndarray] | None:
+    """The frame, after the last hit, when the ball reaches the net and stays there, and where."""
+    known = np.flatnonzero(~np.isnan(pixels).any(1))
+    if not len(known):
+        return None
+    along = np.full(len(pixels), np.nan)
+    along[known] = camera.on_plane(pixels[known], axis=2, value=court.BALL)[:, 1]
+    at_net = np.full((len(pixels), 3), np.nan)
+    at_net[known] = camera.on_plane(pixels[known], axis=1, value=court.NET)
+    for frame in known[known >= 3]:
+        after = along[frame : frame + RESTS]
+        after = after[~np.isnan(after)]
+        rests = len(after) > RESTS / 2 and np.abs(after - court.NET).max() < 2 and np.ptp(after) < 2
+        if rests and 0 < at_net[frame, 2] < court.NET_POST and 0 < at_net[frame, 0] < court.WIDTH:
+            place = at_net[frame]
+            place[1] = court.NET + (court.BALL if side else -court.BALL)
+            return int(frame), place
+    return None
+
+
+def impossible(ball: chain.Solution, hits: list, last: int | None = None) -> str:
+    """What no ball does, or nothing. `last` looks only at that shot."""
+    for shot, (a, b) in enumerate(pairwise(hits)):
+        if a.side == b.side or last not in (None, shot):
+            continue
+        over = flights.net_height(ball.at, *ball.hits[shot : shot + 2])
+        if over is None or over < LOWEST_NET:
+            return f"shot {shot + 1} does not go over the net"
+    for bounce in ball.bounces():
+        if last is not None and bounce.time < ball.hits[last]:
+            continue
+        before, after = (
+            np.linalg.norm(ball.at([t + 1e-3]) - ball.at([t])) / 1e-3
+            for t in (bounce.time - 2e-3, bounce.time + 1e-3)
+        )
+        if after > FASTEST * before:
+            return f"it leaves the {bounce.surface} faster than it came"
+    return ""
+
+
+def follow(match: Match, camera, ground: np.ndarray, hits: list) -> tuple[chain.Solution, str]:
+    """The ball through the whole point, and how the flight after the last hit ends.
+
+    "net", "in" and "out" say what happened. "" means that nobody knows: the point stops at the
+    last hit, because no flight that a ball could do agrees with what was seen.
+    """
     first, last = hits[0][0].frame, hits[-1][0].frame
-    spots = near_the_hand(match, camera, hits)
+    spots = near_the_hand(match, camera, ground, hits)
     scene = np.cumsum(match.cut)
     shortest, longest = (round(s * clock.FPS) for s in LAST_FLIGHT)
     stop = min(last + longest, int(np.flatnonzero(scene == scene[last])[-1]))
@@ -102,23 +138,43 @@ def follow(match: Match, camera, hits: list) -> tuple[chain.Solution, bool]:
     whole = chain.solve(camera, times[: last - first + 1], pixels[: last - first + 1], spots)
     if whole is None:
         raise ValueError("the ball was not seen enough to follow it")
-    # The longest last flight that agrees with what was seen.
+    side, shot = spots[-1].side, len(hits) - 1
+
+    caught = netted(camera, pixels[last - first :], side)
+    if caught:
+        extra, place = caught
+        cut = last - first + extra + 1
+        end = chain.Hit(
+            (last + extra) / clock.FPS, side, place[:2], float(place[2]), spread=0.05, reach=0.02
+        )
+        longer = chain.solve(camera, times[:cut], pixels[:cut], [*spots, end])
+        if longer is None or longer.error[-1] > WELL_SEEN:
+            return whole, ""
+        return longer, "" if impossible(longer, [*spots, end], shot) else "net"
+
+    # The longest last flight that agrees with what was seen and with what a ball can do.
     for extra in range(stop - last, shortest - 1, -4):
         cut = last - first + extra + 1
         seen = ~np.isnan(pixels[last - first : cut]).any(1)
         if seen.mean() < 0.6 or not seen[-1]:
             continue
-        away = chain.Hit((last + extra) / clock.FPS, 1 - spots[-1].side, spread=3.0)
+        away = chain.Hit((last + extra) / clock.FPS, 1 - side, spread=3.0)
         longer = chain.solve(camera, times[:cut], pixels[:cut], [*spots, away])
-        if longer is not None and longer.error[-1] < WELL_SEEN:
-            return longer, True
-    return whole, False
+        if longer is None or longer.error[-1] > WELL_SEEN:
+            continue
+        if impossible(longer, [*spots, away], shot):
+            continue
+        touched = longer.chain.pattern(shot)
+        if touched:
+            return longer, "in" if touched[0] == "floor" else "out"
+    return whole, ""
 
 
 def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
     """The point as the contract says, and how well it was rebuilt."""
     camera = broadcast.match_camera(match.flat)
-    ball, after = follow(match, camera, hits)
+    ground = flights.standing(match, camera)
+    ball, ending = follow(match, camera, ground, hits)
     start = max(0, int(np.floor(ball.hits[0] * clock.FPS)))
     stop = int(np.ceil(ball.hits[-1] * clock.FPS)) + 1
     # The next picture can already be another camera: never past the last one of this.
@@ -136,7 +192,7 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
             for t, place, (c, *_) in zip(moments, contacts, hits, strict=True)
             if c.slot == slot
         ]
-        feet = bodies.steady(match.feet[start:stop, slot], 9)
+        feet = bodies.steady(ground[start:stop, slot], 9)
         body = bodies.lift(camera, match.pose[start:stop, slot], feet, mine)
         kept.append(body)
         players.append(
@@ -155,7 +211,7 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
     path[clocked > ball.hits[-1] + 0.5 / clock.FPS] = np.nan
     seen = ~np.isnan(match.ball[start:stop]).any(1)
     document = {
-        "version": 2,
+        "version": 3,
         "source": {
             "name": title,
             "credit": CREDIT,
@@ -193,7 +249,7 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
             }
             for b in ball.bounces()
         ],
-        "last_flight": after,
+        "ending": {"how": ending or "unseen", "won": _winner(ending, hits[-1][0].slot)},
     }
     check(document)
     reach = [
@@ -209,9 +265,25 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
         "wrist_to_ball_m": [round(r, 2) for r in reach],
         "players_seen": round(float(np.mean([~np.isnan(b.eyes).any(1) for b in kept])), 3),
         "ball_seen": round(float(seen.mean()), 2),
-        "last_flight": after,
+        "ending": ending,
+        "impossible": impossible(ball, _sides(hits, ending)),
     }
     return document, quality
+
+
+def _sides(hits: list, ending: str) -> list[chain.Hit]:
+    """Who hit each time, and where the last flight went."""
+    sides = [chain.Hit(0.0, int(c.slot > 1)) for c, *_ in hits]
+    last = sides[-1].side
+    return [*sides, *([chain.Hit(0.0, last if ending == "net" else 1 - last)] if ending else [])]
+
+
+def _winner(ending: str, last: int) -> str | None:
+    """The pair that wins the point, from the rules: a good last shot that nobody answered."""
+    pairs = ("far", "near")
+    if not ending:
+        return None
+    return pairs[int(last > 1) if ending == "in" else 1 - int(last > 1)]
 
 
 def save(document: dict, path) -> None:
@@ -226,7 +298,10 @@ def write_viewer():
     matches = {name: labels.load(name) for name in TITLES}
     for name, (which, number) in SHOWN.items():
         match = matches[which]
-        document, quality = write(match, TITLES[which], points(match, recall(match.name))[number])
+        hits = flights.split(match, recall(match.name))[number]
+        document, quality = write(match, TITLES[which], hits)
+        if quality["impossible"] or not quality["ending"] or hits[0][1] != "Serve":
+            raise ValueError(f"{name} is not a point to show: {quality}")
         save(document, VIEWER / f"{name}.json")
         yield name, quality
 

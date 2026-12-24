@@ -12,10 +12,13 @@ FPS = 25.0
 def film(seed: int, shots: int = 4):
     """A simulated point as the camera sees it, and what the detector would say of its hits."""
     rng = np.random.default_rng(seed)
-    clock, path, when, bounces = physics.random_point(rng, shots)
+    point = physics.random_point(rng, shots)
+    when, bounces = point.hits, point.bounces
     times = np.arange(0, when[-1], 1 / FPS)
-    truth = np.stack([np.interp(times, clock, path[:, k]) for k in range(3)], 1)
-    spots = np.stack([np.interp(when, clock, path[:, k]) for k in range(3)], 1)
+    truth, spots = (
+        np.stack([np.interp(t, point.times, point.path[:, k]) for k in range(3)], 1)
+        for t in (times, when)
+    )
     pixels = VIEW.project(truth) + rng.normal(0, 2, (len(times), 2))
     hits = [
         chain.Hit(round(t * FPS) / FPS, int(p[1] > court.NET), p[:2] + rng.normal(0, 0.5, 2))
@@ -56,10 +59,23 @@ def test_it_goes_over_the_net_and_bounces_on_the_floor(solved):
                 assert s.at([bounce.time])[0, 2] == pytest.approx(0.03, abs=0.05)
 
 
+def test_no_bounce_gives_the_ball_speed(solved):
+    for s, *_ in solved:
+        for bounce in s.bounces():
+            before, after = (
+                np.linalg.norm(s.at([t + 1e-3]) - s.at([t]))
+                for t in (bounce.time - 2e-3, bounce.time + 1e-3)
+            )
+            assert after < 1.03 * before
+
+
 def test_it_does_not_need_to_know_where_the_players_are():
-    times, pixels, hits, _, spots, _ = film(4)
-    blind = chain.solve(VIEW, times, pixels, [replace(h, feet=None) for h in hits])
-    assert np.median(np.linalg.norm(blind.contacts - spots, axis=1)) < 0.6
+    off = []
+    for seed in (4, 7, 8):
+        times, pixels, hits, truth, *_ = film(seed)
+        blind = chain.solve(VIEW, times, pixels, [replace(h, feet=None) for h in hits])
+        off.append(np.linalg.norm(blind.at(times) - truth, axis=1))
+    assert np.median(np.concatenate(off)) < 0.5
 
 
 def test_a_wrong_moment_is_corrected():

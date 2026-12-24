@@ -32,7 +32,10 @@ BONES = (
 )  # fmt: skip
 TALL = 1.76
 EYES_OVER_SHOULDERS, EYES_AHEAD = 0.118, 0.05  # also as a share of the height
-ANKLE = 0.09
+ANKLE = 0.09  # metres from the floor to the ankle of a foot that is flat on it
+LOWEST = 0.05  # metres: no joint is ever below this
+STANCE = 0.7  # metres between the two feet along the court, at most
+FEET = (15, 16)  # the ankles, in COCO
 GRIP = 0.42  # metres from the wrist to the middle of the racket
 BONE_SLACK, MOVES, PLANE = 0.03, 0.03, np.r_[np.full(6, 0.4), np.full(6, 0.25)]
 LONGEST_HOLE = 10  # frames
@@ -69,10 +72,34 @@ def lift(
     hand = _racket_hand(flat, spots)
     problem = _Problem(flat, rays, feet[known], frames, height, spots, hand)
     moved = problem.solve()
-    solid = flat + rays * moved[..., None]
+    solid = _above_floor(flat + rays * moved[..., None], rays)
     joints[known], eyes[known] = solid, _eyes(solid, height)
     eyes = steady(eyes, 15)
     return Body(joints, eyes, height, hand)
+
+
+def stand(camera: Camera, pose: np.ndarray) -> np.ndarray:
+    """Where a player stands, in metres on the floor, from `pose` (frame, 17, 2) in pixels.
+
+    The published positions take the ankles as if they touched the floor. They are a hand above it,
+    and to a camera behind the court that looks like standing 24 cm further away on the near side
+    and 38 on the far one. So the line of sight is cut at the height of an ankle.
+    """
+    ankles = pose[:, FEET].reshape(-1, 2)
+    known = ~np.isnan(ankles).any(1)
+    spots = np.full((len(ankles), 2), np.nan)
+    rays = np.full((len(ankles), 3), np.nan)
+    if known.any():
+        spots[known] = camera.on_plane(ankles[known], axis=2, value=ANKLE)[:, :2]
+        rays[known] = camera.rays(ankles[known])
+    spots, rays = spots.reshape(-1, 2, 2), rays.reshape(-1, 2, 3)
+    # A foot in the air looks further away than it is, so it follows the one that is closer.
+    closest = np.fmax(spots[:, 0, 1], spots[:, 1, 1])[:, None]
+    back = np.maximum(closest - STANCE - spots[..., 1], 0)
+    spots = spots + back[..., None] * rays[..., :2] / rays[..., 1:2]
+    seen = ~np.isnan(spots).any(2)
+    total = np.where(seen[..., None], spots, 0).sum(1)
+    return np.where(seen.any(1)[:, None], total / np.maximum(seen.sum(1), 1)[:, None], np.nan)
 
 
 def steady(track: np.ndarray, window: int = 7) -> np.ndarray:
@@ -92,6 +119,12 @@ def steady(track: np.ndarray, window: int = 7) -> np.ndarray:
         if size > 3:
             out[a:b] = savgol_filter(out[a:b], size, 2, axis=0)
     return out
+
+
+def _above_floor(solid: np.ndarray, rays: np.ndarray) -> np.ndarray:
+    """What is still under the floor comes up along its line of sight."""
+    missing = np.maximum(LOWEST - solid[..., 2], 0)
+    return solid + rays * (missing / rays[..., 2])[..., None]
 
 
 def _height(flat: np.ndarray) -> float:
@@ -169,9 +202,10 @@ class _Problem:
             bent = (bend * self.front).sum(1) * way
             slack = 0.05 if way > 0 else 0.15
             yield np.minimum(bent - 0.02, 0) / slack, (f, [top, middle, end])
-        # The lower foot is on the floor or close to it.
-        ankles = solid[:, [L_ANK, R_ANK], 2].min(1)
-        yield (ankles - ANKLE) / 0.12, (f, [L_ANK, R_ANK])
+        # The lower foot is on the floor or close to it, and no foot goes under.
+        ankles = solid[:, [L_ANK, R_ANK], 2]
+        yield (ankles.min(1) - ANKLE) / 0.12, (f, [L_ANK, R_ANK])
+        yield np.minimum(ankles - ANKLE, 0) / 0.02, (f[:, None], [np.array([L_ANK, R_ANK])])
         middle = solid[:, [L_ANK, R_ANK], :2].mean(1)
         yield (middle - self.feet) / 0.15, (f[:, None], [L_ANK, R_ANK])
         # The back leans, but a person does not fall.

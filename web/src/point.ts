@@ -23,8 +23,13 @@ export interface Bounce {
   surface: Surface
   at: Vec
 }
+/** What the ball did after the last hit, and the pair that wins by the rules. Nobody marked it: it comes from the flight. */
+export interface Ending {
+  how: 'net' | 'in' | 'out' | 'unseen'
+  won: 'far' | 'near' | null
+}
 export interface PointFile {
-  version: 2
+  version: 3
   source: { name: string; credit: string; licence: string; url: string; first_frame: number }
   fps: number
   frames: number
@@ -34,7 +39,7 @@ export interface PointFile {
   ball: { every: number; path: (Vec | null)[]; seen: boolean[] }
   hits: Hit[]
   bounces: Bounce[]
-  last_flight: boolean
+  ending: Ending
 }
 
 /** Shoulders, elbows, wrists, hips, knees and ankles; left first. */
@@ -56,12 +61,13 @@ export function check(data: unknown): PointFile {
   const fail = (why: string): never => {
     throw new BrokenPoint(why)
   }
-  if (d?.version !== 2) fail('this page reads version 2')
+  if (d?.version !== 3) fail('this page reads version 3')
   if (d.players?.length !== 4) fail('a point has four players')
   for (const p of d.players)
     for (const list of [p.feet, p.eyes, p.joints]) if (list.length !== d.frames) fail('one entry per frame')
   if (d.ball.path.length !== (d.frames - 1) * d.ball.every + 1) fail('the ball misses some moments')
   if (!d.hits.length || d.hits.some((h, i) => i && h.time <= d.hits[i - 1]!.time)) fail('hits are not in order')
+  if (!['net', 'in', 'out', 'unseen'].includes(d.ending?.how)) fail('the point does not say how it ends')
   return d
 }
 

@@ -89,6 +89,7 @@ describe('a file that is not right', () => {
     ['three players', { ...good, players: good.players.slice(1) }],
     ['a short ball', { ...good, ball: { ...good.ball, path: good.ball.path.slice(3) } }],
     ['no hits', { ...good, hits: [] }],
+    ['no ending', { ...good, ending: undefined }],
     ['hits in disorder', { ...good, hits: good.hits.toReversed() }],
   ])('is refused: %s', (_, bad) => {
     expect(() => check(bad)).toThrow(BrokenPoint)

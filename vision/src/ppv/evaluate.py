@@ -3,26 +3,22 @@
 Nothing is chosen with the men's final. The protocol was committed before opening it.
 """
 
-import itertools
 import json
 import warnings
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
 
-from . import arcs, broadcast, clock, hits, labels, rally, signals, strokes
+from . import clock, flights, hits, labels, rally, signals, strokes
 from .hits import Contact
 from .labels import STROKES, Match
 
 DOCS = Path(__file__).resolve().parents[3] / "docs"
 FOLDS = 5
-WORKERS = 6
 DRAWS = 1000
 # The baseline, with the best numbers it can have on the women's final.
 REACH, TURN = 0.5, 0.05
-HIDDEN = 4  # frames covered in the middle of a shot, 160 ms
 
 
 @dataclass(frozen=True)
@@ -73,44 +69,62 @@ def learn(data: Prepared):
     kind = np.array([STROKES.index(h.stroke) for h in marked])
     plain, flipped = strokes.examples(contacts, data.rows, data.names, data.players, data.scene)
     fold = data.folds()[[c.frame for c in contacts]]
-    guess = np.zeros((len(kind), len(STROKES)))
+    found = hits.decode(inside, data.scene)
+    seen, _ = strokes.examples(found, data.rows, data.names, data.players, data.scene)
+    found_fold = data.folds()[[c.frame for c in found]]
+    guess, named = np.zeros((len(kind), len(STROKES))), np.zeros((len(found), len(STROKES)))
     for k in range(FOLDS):
-        away = fold != k
+        away, here = fold != k, found_fold == k
         model = strokes.Strokes().fit(plain[away], flipped[away], kind[away])
         guess[~away] = model.predict(plain[~away])
+        if here.any():
+            named[here] = model.predict(seen[here])
     namer = strokes.Strokes().fit(plain, flipped, kind)
-    return finder, namer, inside, guess
+    return finder, namer, inside, (guess, named)
 
 
-def measure(data: Prepared, scores: np.ndarray, namer=None, named=None) -> dict:
+def name(data: Prepared, scores: np.ndarray, namer) -> tuple[np.ndarray, np.ndarray]:
+    """Strokes of the marked hits and of the found ones, by a model from the other match."""
+    parts = (data.rows, data.names, data.players, data.scene)
+    marked = hits.refine_contacts(data.match.hits, scores)
+    found = hits.decode(scores, data.scene)
+    return tuple(namer.predict(strokes.examples(c, *parts)[0]) for c in (marked, found))
+
+
+def measure(data: Prepared, scores: np.ndarray, named: tuple[np.ndarray, np.ndarray]) -> dict:
     """Hits, players and strokes of one match."""
     marked = data.match.hits
     found = hits.decode(scores, data.scene)
     loose = hits.decode(scores, data.scene, hits.Rules(same_side=0.0))
     rule = hits.simple_rule(data.players, data.scene, REACH, TURN)
-    result = {
+    kind = np.array([STROKES.index(h.stroke) for h in marked])
+    calls = named[1].argmax(1)
+    matched, _ = hits.pair_up(found, marked)
+    right = sum(calls[i] == kind[j] for j, i in matched.items())
+    centres = [
+        abs(found[i].frame - (marked[j].first + marked[j].last) / 2) for j, i in matched.items()
+    ]
+    lost = {j for j in hits.pair_up(loose, marked)[0]} - set(matched)
+    rally.remember(data.match.name, found, named[1])
+    return {
         "hits": hits.f1(found, marked) | {"interval": interval(found, data)},
-        "without_rules": hits.f1(loose, marked),
+        "no_tolerance": hits.f1(found, marked, slack=0)["f1"],
+        "near_the_middle": 2 * sum(c <= 3 for c in centres) / (len(found) + len(marked)),
+        "mark_frames": float(np.median([h.last - h.first + 1 for h in marked])),
+        "without_rules": hits.f1(loose, marked) | {"lost_by_the_rules": len(lost)},
         "simple_rule": hits.f1(rule, marked),
+        "simple_rule_and_rules": hits.f1(
+            hits.decode(hits.rule_scores(data.players, REACH, TURN), data.scene), marked
+        ),
         "opposite_sides": {
             "found": hits.alternation(found, data.scene),
             "without_rules": hits.alternation(loose, data.scene),
         },
         "points": len(np.unique(data.scene)),
         "minutes": round(len(data.scene) / clock.FPS / 60, 1),
+        "found_and_named": 2 * right / (len(found) + len(marked)),
+        "strokes": name_quality(kind, named[0]),
     }
-    kind = np.array([STROKES.index(h.stroke) for h in marked])
-    if named is None:
-        contacts = hits.refine_contacts(marked, scores)
-        parts = (data.rows, data.names, data.players, data.scene)
-        named = namer.predict(strokes.examples(contacts, *parts)[0])
-        named_found = namer.predict(strokes.examples(found, *parts)[0])
-        rally.remember(data.match.name, found, named_found)
-        calls = named_found.argmax(1)
-        matched, _ = hits.pair_up(found, marked)
-        right = sum(calls[i] == kind[j] for j, i in matched.items())
-        result["found_and_named"] = 2 * right / (len(found) + len(marked))
-    return result | {"strokes": name_quality(kind, named)}
 
 
 def name_quality(kind: np.ndarray, guess: np.ndarray) -> dict:
@@ -157,127 +171,58 @@ def moved_marks(data: Prepared, scores: np.ndarray, seconds: float = 1.0) -> flo
     return hits.f1(hits.decode(scores, data.scene), moved)["f1"]
 
 
-# --- the ball in space -------------------------------------------------------------------------
+# --- worse inputs ------------------------------------------------------------------------------
 
 
-def shots(data: Prepared, found: list[Contact]) -> list[tuple[Contact, Contact]]:
-    """Pairs of consecutive hits of the same point, up to three seconds."""
-    pairs = itertools.pairwise(found)
-    return [
-        (a, b)
-        for a, b in pairs
-        if data.scene[a.frame] == data.scene[b.frame] and b.frame - a.frame <= 3 * clock.FPS
-    ]
+def worse(match: Match, how: str) -> Match:
+    """The same match as a worse detector would see it."""
+    rng = np.random.default_rng(hits.SEED)
+    ball, pose = match.ball.copy(), match.pose.copy()
+    if how == "ball_missing_30":
+        ball[rng.random(len(ball)) < 0.3] = np.nan
+    elif how == "noisy":
+        ball += rng.normal(0, 3, ball.shape)
+        ball[rng.random(len(ball)) < 0.2] = np.nan
+        wrong = rng.random(len(ball)) < 0.03
+        ball[wrong] = rng.uniform((300, 100), (1600, 1000), (wrong.sum(), 2))
+        pose += rng.normal(0, 5, pose.shape)
+    elif how == "ball_hidden_at_hits":
+        for hit in match.hits:
+            if rng.random() < 0.5:
+                middle = (hit.first + hit.last) // 2
+                ball[max(0, middle - 2) : middle + 3] = np.nan
+    return replace(match, ball=ball, pose=pose)
 
 
-def feet_near(match: Match, contact: Contact) -> np.ndarray:
-    """Where the player stands around a hit, with the usual height of a contact."""
-    around = match.feet[max(0, contact.frame - 2) : contact.frame + 3, contact.slot]
-    known = around[~np.isnan(around).any(1)]
-    place = np.median(known, 0) if len(known) else np.array([5.0, 10.0])
-    return np.r_[place, arcs.HIT_HEIGHT]
-
-
-def cover_and_guess(job) -> dict | None:
-    """Rebuilds one real shot with a few frames covered, and looks at them afterwards."""
-    camera, pixels, start, end = job
-    times = np.arange(len(pixels)) / clock.FPS
-    seen = ~np.isnan(pixels).any(1)
-    middle = len(pixels) // 2 - HIDDEN // 2
-    covered = np.arange(middle, middle + HIDDEN)
-    whole = arcs.solve(camera, times, pixels, times[-1], start, end)
-    if whole is None:
-        return None
-    out = {"error": whole.error, "bounces": len(whole.bounces)}
-    if len(pixels) >= 14 and seen[middle - 1 : middle + HIDDEN + 1].all():
-        partial = pixels.copy()
-        partial[covered] = np.nan
-        guess = arcs.solve(camera, times, partial, times[-1], start, end)
-        if guess is not None:
-            off = camera.project(guess.at(times[covered])) - pixels[covered]
-            share = np.arange(1, HIDDEN + 1)[:, None] / (HIDDEN + 1)
-            line = pixels[middle - 1] * (1 - share) + pixels[middle + HIDDEN] * share
-            out["covered"] = float(np.median(np.linalg.norm(off, axis=1)))
-            out["line"] = float(np.median(np.linalg.norm(line - pixels[covered], axis=1)))
+def with_worse_inputs(finder, match: Match) -> dict:
+    out = {}
+    for how in ("ball_missing_30", "noisy", "ball_hidden_at_hits"):
+        data = Prepared.of(worse(match, how))
+        found = hits.decode(hits.score(finder, data.rows), data.scene)
+        out[how] = hits.f1(found, match.hits)["f1"]
     return out
 
 
-def simulated(job) -> dict:
-    """Rebuilds one simulated shot, where the truth is known in three dimensions."""
-    from .physics import random_shot
-
-    camera, seed = job
-    rng = np.random.default_rng(seed)
-    times, path, bounces = random_shot(rng)
-    frames = np.arange(0, times[-1], 1 / clock.FPS)
-    truth = np.stack([np.interp(frames, times, path[:, k]) for k in range(3)], 1)
-    pixels = camera.project(truth) + rng.normal(0, 2.5, (len(frames), 2))
-    pixels[rng.random(len(frames)) < 0.1] = np.nan
-
-    def player(point):
-        return np.r_[point[:2] + rng.normal(0, 0.45, 2), arcs.HIT_HEIGHT]
-
-    flight = arcs.solve(camera, frames, pixels, times[-1], player(path[0]), player(path[-1]))
-    if flight is None:
-        return {"error": None}
-    off = np.linalg.norm(flight.at(frames) - truth, axis=1)
-    same = [b.surface for b in flight.bounces] == [s for _, s in bounces]
-    return {"error": float(np.median(off)), "same_bounces": same}
-
-
-def ball_quality(data: Prepared, found: list[Contact], every: int, simulations: int) -> dict:
-    match = data.match
-    camera = broadcast.match_camera(match.flat)
-    jobs = [
-        (camera, match.ball[a.frame : b.frame + 1], feet_near(match, a), feet_near(match, b))
-        for a, b in shots(data, found)[::every]
-    ]
-    with ProcessPoolExecutor(WORKERS) as pool:
-        real = [r for r in pool.map(cover_and_guess, jobs, chunksize=4) if r]
-        seeds = [(camera, seed) for seed in range(1000, 1000 + simulations)]
-        fake = [r for r in pool.map(simulated, seeds, chunksize=4)]
-    solved = [r for r in fake if r["error"] is not None]
-    pairs = [(r["covered"], r["line"]) for r in real if "covered" in r]
-    off = broadcast.left_out_error(match.flat)
-    return {
-        "camera": {
-            "height_m": float(camera.position[2]),
-            "behind_glass_m": float(camera.position[1] - 20),
-            "left_out_px": float(np.mean(off)),
-            "marks": len(off),
-        },
-        "real": {
-            "shots": len(real),
-            "error_px": float(np.median([r["error"] for r in real])),
-            "covered_shots": len(pairs),
-            "covered_px": float(np.median([p[0] for p in pairs])),
-            "line_px": float(np.median([p[1] for p in pairs])),
-            "better_than_line": float(np.mean([p[0] < p[1] for p in pairs])),
-        },
-        "simulated": {
-            "shots": len(fake),
-            "solved": len(solved),
-            "error_m": float(np.median([r["error"] for r in solved])),
-            "error_m_p90": float(np.quantile([r["error"] for r in solved], 0.9)),
-            "same_bounces": float(np.mean([r["same_bounces"] for r in solved])),
-        },
-    }
-
-
-def run(open_test: bool, every: int = 4, simulations: int = 60) -> dict:
+def run(open_test: bool, simulations: int = 80) -> dict:
     warnings.filterwarnings("ignore", message="X does not have valid feature names")
     women = Prepared.of(labels.load("women"))
-    finder, namer, inside, guess = learn(women)
-    report = {"women": measure(women, inside, named=guess)}
+    finder, namer, inside, named = learn(women)
+    report = {"women": measure(women, inside, named)}
     report["women"]["marks_moved_1s"] = moved_marks(women, inside)
-    data, scores = women, inside
+    match = women.match
     if open_test:
         men = Prepared.of(labels.load("men"))
-        data, scores = men, hits.score(finder, men.rows)
-        report["men"] = measure(men, scores, namer=namer)
+        match, scores = men.match, hits.score(finder, men.rows)
+        report["men"] = measure(men, scores, name(men, scores, namer))
         report["men"]["marks_moved_1s"] = moved_marks(men, scores)
-    report["ball"] = ball_quality(data, hits.decode(scores, data.scene), every, simulations)
-    report["ball"]["match"] = data.match.name
+        report["men"]["worse_inputs"] = with_worse_inputs(finder, match)
+        # The other way round: learn from the men, look at the women.
+        back, *_ = learn(men)
+        found = hits.decode(hits.score(back, women.rows), women.scene)
+        report["swapped"] = hits.f1(found, women.match.hits)
+    found = rally.recall(match.name)
+    contacts, calls = [f[0] for f in found], [f[1] for f in found]
+    report["ball"] = flights.measure(match, contacts, calls, simulations)
     return report
 
 

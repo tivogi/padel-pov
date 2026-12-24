@@ -174,6 +174,13 @@ def simple_rule(players, scene: np.ndarray, reach: float, turn: float) -> list[C
     return sorted(found, key=lambda c: c.frame)
 
 
+def rule_scores(players, reach: float, turn: float) -> np.ndarray:
+    """The same baseline as a score, so that the rules of padel can choose among its findings."""
+    near = np.stack([s["ball_to_hand"] for s in players], 1)
+    bend = np.stack([s["ball_turns"] for s in players], 1)
+    return np.where((near < reach) & (bend > turn), 0.75 + 0.2 * np.tanh(bend), 0.0)
+
+
 def pair_up(found: list[Contact], hits, slack: int = 3) -> tuple[dict[int, int], list[int]]:
     """Matches each finding with one marked hit. A second finding in the same hit is an error."""
     matched: dict[int, int] = {}

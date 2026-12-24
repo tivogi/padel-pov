@@ -110,3 +110,7 @@ For the ball this is a third look at the men's final. Nothing was adjusted on it
 ## Written before looking
 
 Women's final: covered bounces within 14 cm (0.13 to 0.16) in 191 bounces, against 77 cm for the straight lines. Simulated, hard case, with 24 points: 16 cm along the path (0.13 to 0.19) and 28 at the hits, with one in ten above 62. I expect the same for the men, within the interval, and a clear fall when the ball is hidden for 11 frames around every hit.
+
+## What came out
+
+Measured once, on 24 December 2026. Covered bounces: 13 cm (10 to 18) in 115 bounces, against 78. Simulated, hard case, with 120 points: 16 cm along the path (15 to 18) and 28 at the hits. One in ten is worse than what 24 points had shown: above 86 along the path and 69 at the hits, where 62 was written. With the ball hidden for 11 frames around every hit, the score falls from 0.974 to 0.128. The hits and the strokes did not move. [The report](EVALUATION.md).

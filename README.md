@@ -19,19 +19,22 @@ Everything was learned from the women's final and measured on the **men's final*
 | | Result | To compare |
 |---|---|---|
 | Finding each hit | **F1 0.974** | 0.906 for a simple rule that also knows padel |
-| Telling serve, smash, forehand and backhand apart | **ROC-AUC 0.966** | 0.5 by chance |
+| Telling serve, smash, forehand and backhand apart | **90%** right | 36% always saying the commonest |
 | Finding a hit and naming it right, both at once | F1 0.814 | |
-| Placing the ball in space, in simulated points | **15 cm** of typical error | 30 cm solving each shot alone |
-| The same, without telling it where the players stand | 21 cm | 68 cm solving each shot alone |
+| Placing the ball where it bounced, in the **real match**, with its marks around the bounce covered | **13 cm** (median, 115 bounces) | 78 cm following the marks in a straight line |
+| Placing the ball along a simulated point | **16 cm** (median), one in ten above 86 cm | 33 cm solving each shot alone |
+| The same, at the moment of the hit | 28 cm | |
+| The same, without telling it where the players stand | 30 cm | 73 cm solving each shot alone |
 
-The camera is 28 metres from the centre of the court. In real points nobody knows the true height of the ball, so that error can only be measured in simulation. [The report](docs/EVALUATION.md) says what else was checked and what fails.
+The camera is 28 metres from the centre of the court. In the real match the place of the ball is only known when it touches the floor, and that is where it is measured. Everywhere else there is simulation, with the misses of the detector and the holes of the real data copied into it. Nobody marked who hits, so that has no score. The four points of the page were picked by hand. [The report](docs/EVALUATION.md) has the intervals, the other checks and what earlier versions got wrong.
 
 ## What is hard about it
 
 - **One camera cannot see height.** Each frame gives a line of sight, not a place. Between two hits the ball can only fall as gravity and air allow, so the whole point is solved as one chain: every shot leaves from where the last one arrived, goes over the net and bounces where the rules let it.
 - **The rules know more than the model.** After a hit, the ball has to cross the net. A search over the whole point uses that, and more than half of the false hits disappear. It costs 4 real ones.
 - **The data was lying about time.** The labels say 30 frames per second. The ball said otherwise: one frame in six is a copy of the one before. With the copies inside, no speed makes sense.
-- **A body from flat points.** Bones keep their length, feet touch the floor, knees bend one way. That is enough to stand each player up in 3D.
+- **A body from flat points.** Bones keep their length, feet touch the floor, knees bend one way. That is enough to stand each player up in 3D. One detail costs 38 cm at this distance: an ankle is not on the floor, it is a hand above it.
+- **A simulator that does not flatter.** Its balls have serves, lobs, smashes and a bounce that depends on the spin, and it shares no constant with the solver it judges. The first two versions were too easy, and outside reviews found it.
 - **Seeing through someone's eyes without getting dizzy.** The head follows the ball like a person: it ignores small moves, never turns faster than 120° per second, and looks at the place of the hit before the ball gets there.
 
 ## How it works
@@ -81,7 +84,7 @@ uv run ppv viewer
 
 ## Others who worked on this
 
-[Decorte and others](https://openaccess.thecvf.com/content/CVPR2024W/CVsports/html/Decorte_Multi-Modal_Hit_Detection_and_Positional_Analysis_in_Padel_Competitions_CVPRW_2024_paper.html) (2024) find padel hits from the sound of the match. [TT3D](https://arxiv.org/abs/2504.10035) (2025) chooses the bounce that best explains the image in table tennis, and [MonoTrack](https://arxiv.org/abs/2204.01899) (2022) solves each badminton shot with physics. Here the shots of a point are solved together, with glass walls in play, and the result can be entered. The numbers of those papers come from other data and cannot be compared with these.
+[Decorte and others](https://openaccess.thecvf.com/content/CVPR2024W/CVsports/html/Decorte_Multi-Modal_Hit_Detection_and_Positional_Analysis_in_Padel_Competitions_CVPRW_2024_paper.html) (2024) find padel hits from the sound of the match. [TT3D](https://arxiv.org/abs/2504.10035) (2025) chooses the bounce that best explains the image in table tennis, and [MonoTrack](https://arxiv.org/abs/2204.01899) (2022) solves each badminton shot with physics. Networks trained with synthetic flights do the same job without solving equations: [Where Is The Ball](https://openaccess.thecvf.com/content/CVPR2025W/CVSPORTS/html/Ponglertnapakorn_Where_Is_The_Ball_3D_Ball_Trajectory_Estimation_From_2D_CVPRW_2025_paper.html) (2025) for several sports, and [Uplifting Table Tennis](https://arxiv.org/abs/2511.20250) (2025), which also gives the spin. Here the shots of a point are solved together, with glass walls in play, and the result can be entered. The numbers of those papers come from other data and cannot be compared with these.
 
 ## Credits
 

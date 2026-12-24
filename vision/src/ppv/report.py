@@ -150,7 +150,7 @@ The same solver, when the input is better or worse:
 | Every hit found, no frames missing | {cm(fake["easy"])} | {cm(touch["easy"])} |
 | Every hit found, real holes | {cm(fake["holes"])} | {cm(touch["holes"])} |
 | **As the detector gives it** | {cm(fake["chain"])} | {cm(touch["chain"])} |
-| Only the points where a hit is missing or invented | {cm(fake["wrong_hits"])} | |
+| Only the points where a hit is missing or invented | {cm(fake["wrong_hits"])} | | |
 
 The moment of the hit is the hardest: the ball is at the end of two arcs, near a body, and nothing says its height. With every hit found it gets the right sequence of bounces in {ball["simulated"]["same_bounces"]:.0%} of the shots.
 

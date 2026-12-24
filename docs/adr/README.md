@@ -12,3 +12,4 @@
 | [0008](0008-whole-point.md) | All the shots of a point are solved together | Accepted |
 | [0009](0009-bodies-from-bones.md) | Bodies get their depth from the length of the bones | Accepted |
 | [0010](0010-plain-scene.md) | The page is plain three.js, without a framework | Accepted |
+| [0011](0011-truth-in-the-real-match.md) | The error of the ball is measured in the real match, at its bounces | Accepted |

@@ -33,6 +33,7 @@ WELL_SEEN = 6.0  # pixels
 RESTS = 10  # frames that a ball stays by the net when the net stopped it
 LOWEST_NET = court.NET_CENTRE - 0.03  # metres: what a ball that brushes the tape can lose
 FASTEST = 1.02  # nobody gives a ball speed at a bounce; the rest is rounding
+SPRINT = 9.0  # metres per second: nobody runs faster on a court of twenty metres
 
 
 def remember(name: str, found: list[Contact], calls: np.ndarray, folder: Path = DATA / "cache"):
@@ -180,6 +181,7 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
     # The next picture can already be another camera: never past the last one of this.
     scene = np.cumsum(match.cut)
     stop = min(stop, int(np.flatnonzero(scene == scene[start + 1])[-1]) + 1)
+    stop = min(stop, _lost(ground, ball.bounces()))
     count = stop - start
     zero = start / clock.FPS
     contacts = ball.contacts[: len(hits)]
@@ -269,6 +271,18 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
         "impossible": impossible(ball, _sides(hits, ending)),
     }
     return document, quality
+
+
+def _lost(ground: np.ndarray, bounces: list) -> int:
+    """After the last bounce the point is over, and the marks of the bodies are often careless. The
+    first frame from there on where somebody would run faster than anybody does."""
+    if not bounces:
+        return len(ground)
+    over = int(np.ceil(bounces[-1].time * clock.FPS)) + 1
+    feet = np.stack([bodies.steady(ground[:, slot], 9) for slot in range(4)], 1)
+    speed = np.linalg.norm(np.diff(feet[over:], axis=0), axis=2) * clock.FPS
+    fast = np.flatnonzero((speed > SPRINT).any(1))
+    return over + int(fast[0]) if len(fast) else len(ground)
 
 
 def _sides(hits: list, ending: str) -> list[chain.Hit]:

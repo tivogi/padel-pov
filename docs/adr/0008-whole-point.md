@@ -17,4 +17,4 @@ A racket hits one ball in one place. All the shots of a point are one chain: eac
 
 ## Consequences
 
-In simulation the typical error halves, from 30 to 15 cm, and one in ten goes from 113 to 56. In real points the gap is gone and the shots under the net fall from 14% to 2%. A wrong hit now damages its neighbours too, because they are tied to it.
+In simulation the typical error halves, from 33 to 16 cm, and one in ten goes from 141 to 86. In real points the gap is gone and the shots under the net fall from 10% to 0.7%. A wrong hit now damages its neighbours too, because they are tied to it.

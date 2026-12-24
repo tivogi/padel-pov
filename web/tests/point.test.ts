@@ -23,7 +23,7 @@ describe.each(points)('%s', (_name, point) => {
   it('gives believable speeds', () => {
     point.file.hits.forEach((_, i) => {
       const speed = point.speed(i)
-      expect(speed).toBeGreaterThan(15)
+      expect(speed).toBeGreaterThan(12) // a drop shot from the net
       expect(speed).toBeLessThan(220)
     })
   })

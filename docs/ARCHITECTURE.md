@@ -66,7 +66,7 @@ The floor alone gave a camera 8.3 metres high and 18.5 behind the glass. With ma
 
 ## The bodies
 
-Joints are known in the image. Their depth comes from what is true of any body: bones keep their length, feet touch the floor, knees bend forward, nobody jumps from one place to another between frames, and at a hit the racket hand is next to the ball. It is one least squares problem per player and point ([ADR 0009](adr/0009-bodies-from-bones.md)).
+Joints are known in the image. Their depth comes from what is true of any body: bones keep their length, feet touch the floor, knees bend forward, nobody jumps from one place to another between frames, and at a hit the racket hand is next to the ball. A player stands where the line of sight of the ankles crosses the height of an ankle, not the floor: from this camera that is 24 cm of difference on the near side and 38 on the far one. It is one least squares problem per player and point ([ADR 0009](adr/0009-bodies-from-bones.md)).
 
 ## The eyes of a player
 
@@ -74,7 +74,7 @@ The place comes from the head of that body, never lower than 1.32 metres. The di
 
 ## Contract
 
-[`match.schema.json`](../contracts/match.schema.json) has the frame rate, the camera, four players with feet, eyes and joints in space, the path of the ball (always estimated), the frames in which the ball was visible, the hits and the bounces. Missing instants are `null`, never repeated values. The four points in [`web/public/points`](../web/public/points) follow it, and `rally.py` refuses to write one that does not.
+[`match.schema.json`](../contracts/match.schema.json) has the frame rate, the camera, four players with feet, eyes and joints in space, the path of the ball (always estimated), the frames in which the ball was visible, the hits, the bounces and how the point ends: the net stopped the ball, it was good and nobody answered, it went out, or the camera did not see enough. The pair that wins is worked out from that. Missing instants are `null`, never repeated values. The four points in [`web/public/points`](../web/public/points) follow it, and `rally.py` refuses to write one that does not.
 
 ## What can go wrong
 
@@ -84,6 +84,8 @@ The place comes from the head of that body, never lower than 1.32 metres. The di
 | The ball disappears against the glass | The gap is marked and only a short arc is estimated |
 | The video cuts to another camera | The point ends there |
 | The browser has no 3D, or the point does not load | The page says it, with a picture or a button to try again |
+| The last flight would be impossible: under the net, or faster after a bounce | The point is not published |
+| After the last bounce the marks of the bodies jump | The point is cut there: it was over |
 | A bounce at the very end of a shot | It is not proposed: without frames after it, it cannot be told from noise |
 | The published clock is wrong | Repeated frames are found by the movement itself, point by point |
 
@@ -97,10 +99,12 @@ No footage is stored or published: only positions, with the credit of the data. 
 - Identity of players, clock and rules, with small hand-made cases.
 - The contract, with real points and with broken files.
 - The page in a real browser: enter and leave each pair of eyes, keyboard, seven sizes of screen, two languages, accessibility, less movement, no 3D, broken file.
+- A simulator with serves, lobs, smashes, spin and the misses of the real detector, and covered bounces of the real match.
 - One command that learns from one match and is measured on another: [EVALUATION.md](EVALUATION.md).
 
 ## Known limits
 
-- One camera cannot measure height. In simulation the ball is 15 cm off, typically, and one time in ten more than half a metre.
+- One camera cannot measure height. In the real match a covered bounce is found 13 cm away from where it was, typically. In simulation the ball is 16 cm off along the path and 28 at the hits, and one time in ten more than 86.
+- The solver takes the side walls as glass. Most of them are wire mesh, where a ball bounces in odd ways.
 - The direction of the eyes is assumed, and the depth of the limbs is an estimate.
 - Two matches from one tournament and one camera.

@@ -1,14 +1,19 @@
 import '@fontsource-variable/saira/wdth.css'
 import './styles.css'
+import { Vector3 } from 'three'
 import evidence from '../../docs/evaluation.json'
 import { COPY, type Language } from './copy.ts'
-import { type Cloth, loadCloth } from './figure.ts'
-import { load, type Point } from './point.ts'
+import { loadCloth } from './figure.ts'
+import { example, flat } from './flat.ts'
+import { type Box, settle, type Spot } from './labels.ts'
+import { load, type Point, type Vec } from './point.ts'
 import { fitting, row, zigzag } from './rally.ts'
 import { Sound } from './sound.ts'
 import { Stage } from './stage.ts'
+import { story, winners } from './story.ts'
 
-const POINTS = ['women-1', 'men-1', 'women-2', 'men-2']
+/** From the shortest to the longest story. */
+const POINTS = ['men-1', 'women-1', 'women-2', 'men-2']
 const SLOW = 0.3
 const HIT_STOP = 0.07 // seconds that everything holds when your own racket meets the ball
 const PLAY = 'M7 4.5v15l12-7.5z'
@@ -20,11 +25,13 @@ const asked = new URLSearchParams(location.search)
 const less = matchMedia('(prefers-reduced-motion: reduce)')
 const still = asked.has('still') // for tests and pictures: nothing moves alone
 const page = document.body
+const scene = $('scene')
+const menu = $<HTMLSelectElement>('points')
+const panel = $<HTMLDialogElement>('panel')
 const sound = new Sound()
 
-let language: Language = asked.get('l') === 'en' || (!asked.has('l') && !navigator.language.startsWith('es')) ? 'en' : 'es'
+let language: Language = (['es', 'en'] as const).find((l) => l === asked.get('l')) ?? (navigator.language.startsWith('es') ? 'es' : 'en')
 let stage: Stage
-let cloth: Cloth
 let point: Point
 let name = POINTS.includes(asked.get('point') ?? '') ? asked.get('point')! : POINTS[0]!
 let time = 0
@@ -35,7 +42,7 @@ let stale = true
 let marked = -1
 const copy = () => COPY[language]
 const women = () => name.startsWith('women')
-const catalogue: Record<string, number> = {}
+const known = new Map<string, Point>()
 
 /* ---------- words ---------- */
 
@@ -48,21 +55,10 @@ function speak(): void {
   $('time').ariaLabel = t.time
   $('tags').ariaLabel = t.choose
   $('eyes').ariaLabel = t.eyes
-  $('back').textContent = t.back
-  $<HTMLSelectElement>('points').replaceChildren(
-    ...POINTS.map((p) => new Option(t.point(p.startsWith('women'), catalogue[p] ?? 0, innerWidth < 380), p, false, p === name)),
-  )
-  const men = evidence.men
-  $('panel').innerHTML = `<form method="dialog"><button class="close">${t.close}</button></form>${t.panel({
-    f1: men.hits.f1,
-    low: men.hits.interval[0]!,
-    high: men.hits.interval[1]!,
-    hits: men.hits.marked,
-    simple: men.simple_rule_and_rules.f1,
-    named: men.found_and_named,
-    ball_cm: evidence.ball.simulated.error_m.chain.median * 100,
-    blind_cm: evidence.ball.simulated.error_m.chain_blind.median * 100,
-  })}`
+  menu.ariaLabel = t.points
+  $('proof').innerHTML = t.panel(evidence)
+  list()
+  tell()
   if (!point) return
   stage?.title(t.title)
   tags.forEach((tag, i) => {
@@ -73,7 +69,58 @@ function speak(): void {
   names()
   sign()
   told = ''
+  read = ''
+  measure = true
   stale = true
+}
+
+/** Each point by what happens in it, as soon as its file is here. */
+function list(): void {
+  const t = copy()
+  const called = (p: string) => {
+    const file = known.get(p)?.file
+    return t.point(p.startsWith('women'), file?.hits.length ?? 0, file ? story(file) : null)
+  }
+  if (menu.options.length !== POINTS.length) menu.replaceChildren(...POINTS.map((p) => new Option('', p, false, p === name)))
+  POINTS.forEach((p, i) => (menu.options[i]!.text = called(p)))
+  $('picked').querySelector('.long')!.textContent = called(name)
+  $('picked').querySelector('.short')!.textContent = t.brief(POINTS.indexOf(name) + 1, POINTS.length)
+}
+
+/* ---------- what the page has to say when something is missing ---------- */
+
+type Missing = 'loading' | 'broken' | 'no3d' | 'unchanged'
+let missing: { kind: Missing; again?: () => void } | null = { kind: 'loading' }
+function tell(next = missing): void {
+  missing = next
+  const t = copy()
+  const button = (words: string, act: () => void) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: words })
+    b.addEventListener('click', act)
+    return b
+  }
+  $('notice').replaceChildren(
+    ...(next ? [Object.assign(document.createElement('span'), { textContent: t[next.kind] })] : []),
+    ...(next?.again ? [button(t.retry, next.again)] : []),
+    ...(next?.kind === 'unchanged' ? [button(t.close, () => (tell(null), menu.focus()))] : []),
+  )
+}
+
+/* ---------- the address: whoever gets the link sees the same thing ---------- */
+
+let later = 0
+let settled = false
+function remember(): void {
+  if (!settled) return
+  clearTimeout(later)
+  later = window.setTimeout(() => {
+    const url = new URL(location.href)
+    const put = (key: string, value: string | null) => (value === null ? url.searchParams.delete(key) : url.searchParams.set(key, value))
+    put('point', name)
+    put('eyes', stage.view < 0 ? null : String(stage.view + 1))
+    put('t', running || time <= 0 || time >= point.end - 1e-3 ? null : time.toFixed(2))
+    history.replaceState(null, '', url)
+  }, 200)
 }
 
 function setLanguage(next: Language): void {
@@ -116,9 +163,10 @@ function names(): void {
     width: m.querySelector('em')!.offsetWidth,
     above: hits[i]!.at[2] < 0,
   }))
-  fitting(places, wide).forEach((start, i) => {
+  fitting(places, wide, marked).forEach((start, i) => {
     hitMarks[i]!.classList.toggle('named', start !== null)
-    if (start !== null) hitMarks[i]!.querySelector('em')!.style.left = `${start - places[i]!.at}px`
+    // One that is not shown waits inside the line: outside, it would make the page wider.
+    hitMarks[i]!.querySelector('em')!.style.left = `${(start ?? 0) - places[i]!.at}px`
   })
 }
 
@@ -132,14 +180,19 @@ function sign(): void {
 function run(on: boolean): void {
   if (on && time >= point.end - 1e-3) time = 0
   running = on
+  page.classList.toggle('running', on)
+  measure = true
   stale = true
   sign()
+  remember()
 }
 function seek(to: number): void {
   time = Math.min(point.end, Math.max(0, to))
   held = 0
+  spots = []
   stale = true
   sign()
+  remember()
 }
 /** To the hit before or after this moment. */
 function hop(way: 1 | -1): void {
@@ -156,11 +209,11 @@ const tags = [0, 1, 2, 3].map((i) => {
   tag.type = 'button'
   tag.className = 'tag'
   // The distance changes all the time: it is for the eyes, not for a voice.
-  tag.innerHTML = '<span class="flag"><b></b> <small aria-hidden="true"></small></span><span class="unseen"></span>'
+  tag.innerHTML = '<span class="stem"></span><span class="flag"><b></b> <small aria-hidden="true"></small></span><span class="unseen"></span>'
   tag.addEventListener('click', () => look(i))
   for (const [kind, on] of [['pointerenter', true], ['focus', true], ['pointerleave', false], ['blur', false]] as const)
     tag.addEventListener(kind, () => {
-      stage?.figures[i]?.point(on)
+      stage?.figures[i]?.point(on && (kind !== 'focus' || tag.matches(':focus-visible')))
       stale = true
     })
   return tag
@@ -191,12 +244,15 @@ function look(player: number, now = still || less.matches): void {
     cut.classList.add('blink')
   }
   if (time >= point.end - 1e-3 && player >= 0) seek(0)
-  // The keyboard goes where the person went: to the way back, and then to the same player.
-  if (player >= 0 && before < 0) $('back').focus({ preventScroll: true })
-  if (player < 0) waiting = before
+  // What had the focus goes away with the view: it moves to the line that says whose eyes these are, and
+  // on the way back to the same player.
+  const at = document.activeElement
+  if (player >= 0 && before < 0 && (at === page || at?.closest('#tags'))) $('who').focus({ preventScroll: true })
+  if (player < 0 && (at === page || at?.closest('.ways, #who'))) waiting = before
   names()
   told = ''
   stale = true
+  remember()
 }
 
 /* ---------- facts, said without hurry ---------- */
@@ -210,53 +266,100 @@ function facts(now: number): void {
   const hit = point.lastHit(time)
   const h = point.file.hits[hit]
   const words = [h ? t.hit(h.stroke, h.player + 1, women(), point.speed(hit)) : '']
-  if (time >= point.end - 1e-3) words.push(t.over)
+  if (time === 0 && !running) words.splice(0, 1, t.point(women(), point.file.hits.length, story(point.file)))
+  else if (time >= point.end - 1e-3) words.splice(0, 1, t.end(point.file.ending.how, winners(point.file), women()))
   else if (stage.view >= 0 && !point.sees(stage.view, time)) words.push(t.lost(women()))
   else if (!point.seesBall(time)) words.push(t.hidden)
   const all = words.filter(Boolean)
-  const who = stage.view < 0 ? t.stand : t.through(stage.view + 1, women())
+  const who = stage.view < 0 ? t.stand(women()) : t.through(stage.view + 1, women())
   const line = `${who}|${all.join('|')}`
   if (line === told) return
   told = line
   $('who').textContent = who
-  $('fact').replaceChildren(...all.map((w) => Object.assign(document.createElement('span'), { textContent: w })))
+  $('fact').replaceChildren(...all.flatMap((w) => [Object.assign(document.createElement('span'), { textContent: w }), ' ']))
 }
 
-function placeTags(now: number): void {
-  if (stage.view >= 0 || stage.flying) return
-  const flags = point.file.players.map((p, i) => {
-    const b = stage.box(i)
-    const pad = 6
-    const width = Math.max(44, b.right - b.left + pad * 2)
-    const x = Math.max(0, Math.min(stage.width - width, (b.left + b.right) / 2 - width / 2))
-    const height = Math.max(44, b.bottom - b.top + pad * 2)
-    tags[i]!.style.cssText = `transform:translate(${x.toFixed(1)}px,${(b.top - pad).toFixed(1)}px);width:${width.toFixed(1)}px;height:${height.toFixed(1)}px`
-    if (now - moved > 260) {
-      const z = p.feet[Math.min(point.file.frames - 1, Math.round(time * point.file.fps))]?.[1]
-      if (z !== undefined) tags[i]!.querySelector('small')!.textContent = copy().net(Math.abs(z))
-    }
-    return { x: x + width / 2, y: b.top - pad, near: p.side === 'near' }
-  })
-  if (now - moved > 260) moved = now
-  // Two flags of the same pair never share a place: the one behind goes up a floor.
-  for (const side of [false, true]) {
-    const [a, b] = flags.flatMap((f, i) => (f.near === side ? [{ ...f, i }] : []))
-    if (!a || !b) continue
-    const wide = Math.max(...[a, b].map((f) => tags[f.i]!.firstElementChild!.clientWidth)) + 8
-    const crowded = Math.abs(a.x - b.x) < wide && Math.abs(a.y - b.y) < 46
-    const lower = a.y > b.y ? a : b
-    for (const f of [a, b]) tags[f.i]!.classList.toggle('under', (crowded && f === lower) || covered(f))
-  }
-}
-/** The words on top of the court also need their place. */
-const covered = (flag: { x: number; y: number }): boolean => flag.y - 40 < corner.bottom && flag.x + 24 > corner.left
-let corner = new DOMRect()
+/* ---------- the labels of the four ---------- */
+
+const PAD = 6
+let corner: Box = { left: 0, top: 0, right: 0, bottom: 0 }
+let spots: Spot[] = []
+let measure = true
 let moved = -1e9
 let waiting = -1 // the player that gets the keyboard back when the camera arrives
+const flags = tags.map((tag) => ({
+  flag: tag.querySelector<HTMLElement>('.flag')!,
+  stem: tag.querySelector<HTMLElement>('.stem')!,
+  small: tag.querySelector('small')!,
+  width: 0,
+  height: 0,
+  x: Number.NaN,
+  y: Number.NaN,
+}))
+
+const spot = new Vector3()
+/** From metres to pixels of the court. */
+function pixels(place: Vec): { x: number; y: number } {
+  spot.set(...place).project(stage.camera)
+  return { x: ((spot.x + 1) * stage.width) / 2, y: ((1 - spot.y) * stage.height) / 2 }
+}
+function ballBox(when: number, around: number): Box | null {
+  const ball = point.ball(when)
+  if (!ball) return null
+  const { x, y } = pixels(ball)
+  return { left: x - around, right: x + around, top: y - around, bottom: y + around }
+}
+
+function placeTags(now: number, dt: number): void {
+  if (stage.view >= 0 || stage.flying) return
+  const { players, frames, fps } = point.file
+  if (now - moved > 260 || measure) {
+    moved = now
+    players.forEach((p, i) => {
+      const z = p.feet[Math.min(frames - 1, Math.round(time * fps))]?.[1]
+      if (z !== undefined) flags[i]!.small.textContent = copy().net(Math.abs(z))
+    })
+    for (const f of flags) [f.width, f.height] = [f.flag.offsetWidth, f.flag.offsetHeight]
+    measure = false
+  }
+  const bodies = players.map((_, i) => {
+    const b = stage.box(i)
+    const width = Math.max(44, b.right - b.left + PAD * 2)
+    const height = Math.max(44, b.bottom - b.top + PAD * 2)
+    const left = Math.max(0, Math.min(stage.width - width, (b.left + b.right - width) / 2))
+    return { left, right: left + width, top: b.top - PAD, bottom: b.top - PAD + height }
+  })
+  const taken = [{ box: corner, weight: 60 }]
+  // The ball, and where it is about to be: a label leaves before the ball comes.
+  for (const [ahead, around, weight] of [[0, 13, 60], [0.12, 9, 8], [0.24, 9, 5]] as const) {
+    const box = ballBox(Math.min(point.end, time + ahead), around)
+    if (box) taken.push({ box, weight })
+  }
+  const wanted = bodies.map((body, i) => ({ body, width: flags[i]!.width, height: flags[i]!.height, far: players[i]!.side === 'far' }))
+  // Past the near glass is the board with the title.
+  const ends = Math.min(stage.height, pixels([0, 0, point.file.court.length / 2 + 0.15]).y)
+  spots = settle(wanted, taken, stage.width, ends, spots)
+  const quick = still || less.matches ? 1 : 1 - Math.exp(-dt * 14)
+  spots.forEach(({ box }, i) => {
+    const f = flags[i]!
+    const body = bodies[i]!
+    const [x, y] = [box.left - body.left, box.top - body.top]
+    f.x = Number.isNaN(f.x) ? x : f.x + (x - f.x) * quick
+    f.y = Number.isNaN(f.y) ? y : f.y + (y - f.y) * quick
+    if (Math.hypot(x - f.x, y - f.y) > 0.5) stale = true
+    const [width, height] = [body.right - body.left, body.bottom - body.top]
+    tags[i]!.style.cssText = `transform:translate(${body.left.toFixed(1)}px,${body.top.toFixed(1)}px);width:${width.toFixed(1)}px;height:${height.toFixed(1)}px`
+    f.flag.style.transform = `translate(${f.x.toFixed(1)}px,${f.y.toFixed(1)}px)`
+    // The thread between the label and its player.
+    const [from, to] = f.y < 0 ? [f.y + f.height - 1, 0] : [height, f.y + 1]
+    f.stem.style.cssText = `top:${from.toFixed(1)}px;height:${Math.max(0, to - from).toFixed(1)}px`
+  })
+}
 
 /* ---------- every frame ---------- */
 
 let last = 0
+let read = ''
 let slowFrames = 0
 let sharp = Math.min(2, devicePixelRatio)
 function frame(now: number): void {
@@ -290,10 +393,17 @@ function frame(now: number): void {
   if (hit !== marked) {
     marked = hit
     hitMarks.forEach((m, i) => m.classList.toggle('now', i === hit))
-    slider.ariaValueText = `${copy().seconds(time)}. ${$('fact').textContent}`
+    names()
+    told = ''
   }
   facts(now)
-  placeTags(now)
+  // For the ear: a new sentence with each hit, or with each move of whoever is looking for a moment.
+  const said = `${language} ${hit} ${running ? '' : time}`
+  if (said !== read) {
+    read = said
+    slider.ariaValueText = [copy().seconds(time), ...[...$('fact').children].map((e) => e.textContent!.replace(/\.$/, ''))].join('. ')
+  }
+  placeTags(now, dt)
 }
 
 /** Sounds and the hold of your own hit. */
@@ -313,72 +423,140 @@ function adapt(dt: number): void {
   if (slowFrames < 24 || sharp <= 0.8) return
   sharp = Math.max(0.8, sharp * 0.8)
   slowFrames = 0
-  resize()
+  fit()
 }
 
-function resize(): void {
-  // The court takes what the desk leaves. On a tall screen it needs less, and the desk takes the rest.
-  page.style.setProperty('--court', 'auto')
-  const court = Math.max(160, Math.min(innerHeight - $('desk').offsetHeight, Math.max(innerWidth, innerHeight * 0.46)))
-  page.style.setProperty('--court', `${court}px`)
-  stage.size(innerWidth, court, sharp)
-  corner = document.querySelector('.corner')!.getBoundingClientRect()
-  if (point) names()
+/** The desk takes what its words need and the court has the rest, whatever the reason for a change. */
+function fit(): void {
+  stage.size(scene.clientWidth, scene.clientHeight, sharp)
+  const from = scene.getBoundingClientRect()
+  const b = document.querySelector('.corner')!.getBoundingClientRect()
+  corner = { left: b.left - from.left, right: b.right - from.left, top: b.top - from.top, bottom: b.bottom - from.top }
+  measure = true
+  spots = []
   stale = true
+  names()
 }
 
 /* ---------- start ---------- */
 
-async function open(next: string): Promise<void> {
+async function get(which: string): Promise<Point> {
+  const found = known.get(which) ?? (await load(which))
+  known.set(which, found)
+  return found
+}
+
+function show(next: string, fresh: Point): void {
   name = next
-  const fresh = await load(next)
   point = fresh
   stage.play(point, less.matches)
   time = 0
   marked = -1
+  spots = []
   drawLine()
   speak()
+  menu.value = next
   page.dataset.cast = women() ? 'women' : 'men'
+}
+
+let turn = 0
+/** Another point. Until it is here the one before goes on, and if it never comes, that one stays. */
+async function change(next: string): Promise<void> {
+  const mine = ++turn
+  tell(null)
+  const slowly = setTimeout(() => mine === turn && tell({ kind: 'loading' }), 400)
+  try {
+    const fresh = await get(next)
+    if (mine !== turn) return
+    const { view } = stage
+    stage.go(-1, true)
+    show(next, fresh)
+    if (view >= 0) stage.go(view, true)
+    tell(null)
+    if (!less.matches && !still) run(true)
+    else seek(0)
+  } catch (error) {
+    console.warn(error)
+    if (mine !== turn) return
+    menu.value = name
+    tell({ kind: 'unchanged', again: () => void change(next) })
+  } finally {
+    clearTimeout(slowly)
+  }
 }
 
 function trouble(kind: 'broken' | 'no3d'): void {
   page.dataset.state = kind
-  const notice = $('notice')
-  notice.textContent = copy()[kind]
-  if (kind === 'broken') {
-    const retry = Object.assign(document.createElement('button'), { type: 'button', textContent: copy().retry })
-    retry.addEventListener('click', () => location.reload())
-    notice.append(' ', retry)
-  }
+  tell(kind === 'broken' ? { kind, again: () => location.reload() } : { kind })
 }
 
 async function start(): Promise<void> {
   speak()
-  $('notice').textContent = copy().loading
   if (!document.createElement('canvas').getContext('webgl2')) return trouble('no3d')
   try {
-    const counts = Promise.all(POINTS.map(async (p) => (catalogue[p] = (await load(p)).file.hits.length)))
-    ;[cloth] = await Promise.all([loadCloth(), counts, document.fonts.load('800 100px "Saira Variable"')])
+    const [cloth, first] = await Promise.all([loadCloth(), get(name), document.fonts.load('800 100px "Saira Variable"')])
     stage = new Stage($('court') as unknown as HTMLCanvasElement, cloth, still)
-    await open(name)
+    show(name, first)
   } catch (error) {
     console.warn(error)
     return trouble('broken')
   }
   page.dataset.state = 'ready'
-  $('notice').textContent = ''
-  resize()
-  time = Math.min(point.end, Number(asked.get('t') ?? 0) || 0)
-  const player = Number(asked.get('eyes')) - 1
-  if (player >= 0 && player < 4) look(player, true)
-  addEventListener('resize', resize)
+  tell(null)
+  const from = Number(asked.get('t'))
+  time = Number.isFinite(from) ? Math.min(point.end, Math.max(0, from)) : 0
+  const whose = asked.get('eyes') ?? ''
+  if (/^[1-4]$/.test(whose)) look(Number(whose) - 1, true)
+  fit()
+  new ResizeObserver(fit).observe(scene)
+  // The other points give the menu their story, and are ready when somebody asks for them.
+  for (const p of POINTS) void get(p).then(list, () => {})
   requestAnimationFrame((now) => {
     last = now
     if (!still && !less.matches) run(true)
     sign()
+    settled = true
     frame(now)
   })
 }
+
+/* ---------- how it works ---------- */
+
+/** One moment twice: flat, as it comes, and through the eyes of whoever the ball is going to. */
+function explain(): void {
+  const { player, moment } = example(point)
+  $('flat').innerHTML = flat(point, moment)
+  $('solidSays').textContent = copy().solid(player + 1, women())
+  const picture = $('solid') as unknown as HTMLCanvasElement
+  const { view } = stage
+  stage.go(player, true)
+  stage.size(picture.width, picture.height, 1)
+  stage.draw(moment, 0)
+  picture.getContext('2d')!.drawImage($('court') as unknown as HTMLCanvasElement, 0, 0, picture.width, picture.height)
+  stage.go(view, true)
+  fit()
+  stage.draw(time, 0)
+}
+
+let resume = false
+$('how').addEventListener('click', () => {
+  resume = running
+  run(false)
+  explain()
+  panel.showModal()
+  panel.querySelector('.read')!.scrollTop = 0
+})
+panel.addEventListener('close', () => resume && run(true))
+panel.addEventListener('click', (e) => {
+  if (e.target === panel) panel.close()
+})
+/** Known only when it is published: VITE_REPO=https://… npm run build */
+if (import.meta.env.VITE_REPO) {
+  $<HTMLAnchorElement>('code').href = import.meta.env.VITE_REPO
+  $('code').hidden = false
+}
+
+/* ---------- hands ---------- */
 
 for (const b of document.querySelectorAll<HTMLElement>('[data-l]')) b.addEventListener('click', () => setLanguage(b.dataset.l as Language))
 $('play').addEventListener('click', () => run(!running))
@@ -390,31 +568,19 @@ $('slow').addEventListener('click', () => {
 $('sound').addEventListener('click', async () => {
   $('sound').ariaPressed = String(await sound.toggle())
 })
-$('how').addEventListener('click', () => {
-  run(false)
-  ;($('panel') as unknown as HTMLDialogElement).showModal()
-})
-$('panel').addEventListener('click', (e) => {
-  if (e.target === $('panel')) ($('panel') as unknown as HTMLDialogElement).close()
-})
 slider.addEventListener('input', () => {
   if (running) run(false)
   seek(Number(slider.value))
 })
-$('points').addEventListener('change', async (e) => {
-  const view = stage.view
-  stage.go(-1, true)
-  await open((e.target as HTMLSelectElement).value)
-  if (view >= 0) stage.go(view, true)
-  if (!less.matches && !still) run(true)
-  else seek(0)
-})
+menu.addEventListener('change', () => void change(menu.value))
+
+/** The space bar plays and stops, wherever the focus is. Only a list, a message and the explanation keep it. */
+const busy = (e: KeyboardEvent) =>
+  page.dataset.state !== 'ready' || panel.open || e.ctrlKey || e.metaKey || e.altKey || !!(e.target as Element).closest?.('select, #notice')
 addEventListener('keydown', (e) => {
-  if (page.dataset.state !== 'ready' || e.ctrlKey || e.metaKey || e.altKey) return
-  if (($('panel') as unknown as HTMLDialogElement).open) return
-  const on = e.target as HTMLElement
-  if (on.tagName === 'SELECT') return
+  if (busy(e)) return
   const act: Record<string, () => void> = {
+    ' ': () => e.repeat || run(!running),
     ArrowLeft: () => hop(-1),
     ArrowRight: () => hop(1),
     ',': () => (run(false), seek(time - 0.04)),
@@ -422,16 +588,15 @@ addEventListener('keydown', (e) => {
     '0': () => look(-1),
     Escape: () => look(-1),
   }
-  if (e.key === ' ') {
-    // On a button, the space bar presses it.
-    if (on.tagName === 'BUTTON') return
-    act[' '] = () => run(!running)
-  }
   if (/^[1-4]$/.test(e.key)) act[e.key] = () => look(Number(e.key) - 1)
   const what = act[e.key]
   if (!what) return
   e.preventDefault()
   what()
+})
+// Firefox presses a button when the space bar goes up.
+addEventListener('keyup', (e) => {
+  if (e.key === ' ' && !busy(e)) e.preventDefault()
 })
 addEventListener('visibilitychange', () => {
   if (document.hidden && running) run(false)

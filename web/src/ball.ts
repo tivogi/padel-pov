@@ -1,12 +1,12 @@
 /** The ball, its trail, and what it leaves where it touches something. */
 import {
-  BackSide, BufferAttribute, BufferGeometry, CircleGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh,
+  BackSide, BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Mesh,
   type MeshBasicMaterial, type PerspectiveCamera, PlaneGeometry, RingGeometry, SphereGeometry, Vector3,
 } from 'three'
 import { INK, plain, see } from './colour.ts'
-import type { Point, Surface } from './point.ts'
+import type { Point, Surface, Vec } from './point.ts'
 
-const RADIUS = 0.0335
+const RADIUS = 0.0325
 const LEAST = 13 // pixels: the ball must never get lost
 const TRAIL = 30
 const DOTS = 26
@@ -20,6 +20,8 @@ export class Ball {
   private readonly ribbon = new Float32Array(TRAIL * 6)
   private readonly dots = new InstancedMesh(new CircleGeometry(1, 14), plain(INK.ball), DOTS)
   private readonly marks: Mark[] = []
+  /** Where the point ends for the ball: the net can stop it before the last picture. */
+  private last = { time: Infinity, at: [0, 0, 0] as Vec }
 
   constructor() {
     const shape = new BufferGeometry()
@@ -27,7 +29,12 @@ export class Ball {
     for (let i = 0; i < TRAIL - 1; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
     shape.setIndex(index)
     shape.setAttribute('position', new BufferAttribute(this.ribbon, 3).setUsage(DynamicDrawUsage))
-    this.trail = new Mesh(shape, plain(INK.ball, { side: DoubleSide }))
+    // It fades towards its tail: what the eye keeps of a fast ball, not a band that hangs in the air.
+    const color = new Color(INK.ball)
+    const tones = Array.from({ length: TRAIL * 2 }, (_, i) => [color.r, color.g, color.b, 0.55 * (1 - Math.floor(i / 2) / (TRAIL - 1)) ** 1.6]).flat()
+    shape.setAttribute('color', new BufferAttribute(new Float32Array(tones), 4))
+    this.trail = new Mesh(shape, see('#ffffff', 1, { vertexColors: true }))
+    this.trail.renderOrder = 3
     this.trail.frustumCulled = this.dots.frustumCulled = false
     this.ball.castShadow = true
     this.shadow.rotation.x = -Math.PI / 2
@@ -42,11 +49,20 @@ export class Ball {
     this.marks.length = 0
     for (const b of point.file.bounces) this.marks.push(...touch(b.surface, new Vector3(...b.at), b.time))
     for (const h of point.file.hits) this.marks.push(contact(new Vector3(...h.at), h.time))
+    const { path, every } = point.file.ball
+    const end = path.findLastIndex((p) => p)
+    this.last = { time: end / every / point.file.fps, at: path[end]! }
+    if (point.file.ending.how === 'net') {
+      // It stays on the side of who hit it.
+      const side = Math.sign(point.file.hits.at(-1)!.at[2])
+      this.last.at = [this.last.at[0], this.last.at[1], side * Math.max(RADIUS + 0.01, side * this.last.at[2])]
+      this.marks.push(stopped(new Vector3(...this.last.at), this.last.time))
+    }
     for (const m of this.marks) this.group.add(m.mesh)
   }
 
   draw(point: Point, time: number, camera: PerspectiveCamera, tall: number, flesh: number): void {
-    const here = point.ball(time)
+    const here = time >= this.last.time ? this.last.at : point.ball(time)
     this.group.visible = !!here
     if (!here) return
     const at = new Vector3(...here)
@@ -55,6 +71,11 @@ export class Ball {
     const r = Math.max(RADIUS * 1.15, (LEAST / 2) * pixel(at))
     this.ball.position.copy(at)
     this.ball.scale.setScalar(r)
+    // From the stand nobody hides it: a ball behind a head is still the thing to look at.
+    for (const [mesh, order] of [[this.rim, 8], [this.ball, 9]] as const) {
+      ;(mesh.material as MeshBasicMaterial).depthTest = flesh > 0.5
+      mesh.renderOrder = flesh > 0.5 ? 0 : order
+    }
     this.rim.position.copy(at)
     this.rim.scale.setScalar(r + 1.6 * pixel(at))
     this.shadow.position.x = at.x
@@ -86,7 +107,7 @@ export class Ball {
         const ahead = new Vector3(...(point.ball(Math.min(time, t + 0.02)) ?? here))
         const b = new Vector3(...(point.ball(Math.max(0, t - 0.02)) ?? here))
         side.copy(ahead).sub(b).cross(to.copy(camera.position).sub(a))
-        const width = Math.min(0.045, 0.02 + pixel(a) * 2) * (1 - i / TRAIL)
+        const width = Math.min(0.03, RADIUS * 0.5 + pixel(a) * 1.2) * (1 - 0.75 * (i / TRAIL)) * Math.min(1, a.distanceTo(camera.position) / 1.5)
         if (side.lengthSq() > 1e-9) side.normalize().multiplyScalar(width)
         else side.set(0, 0, 0)
         this.ribbon.set([a.x + side.x, a.y + side.y, a.z + side.z, a.x - side.x, a.y - side.y, a.z - side.z], i * 6)
@@ -95,9 +116,11 @@ export class Ball {
     }
     for (const m of this.marks) {
       const age = (time - m.time) / m.lasts
-      m.mesh.visible = age >= 0 && age < 1 && flesh > 0.5
+      m.mesh.visible = time >= m.time && age < 1 && flesh > 0.5
       if (!m.mesh.visible) continue
       m.grow(age, camera)
+      // A mark on the glass next to one's face would be a wall.
+      ;(m.mesh.material as MeshBasicMaterial).opacity *= Math.min(1, Math.max(0, m.mesh.position.distanceTo(camera.position) - 0.7))
     }
   }
 }
@@ -154,6 +177,15 @@ function touch(surface: Surface, at: Vector3, time: number): Mark[] {
       },
     },
   ]
+}
+
+/** The net keeps the ball: a ring that does not go away, because nothing comes after it. */
+function stopped(at: Vector3, time: number): Mark {
+  const mark = ring(at, time, (m) => m.rotation.set(0, 0, 0), 0.26, Infinity, INK.line)
+  return { ...mark, grow: () => {
+    mark.mesh.scale.setScalar(0.2)
+    ;(mark.mesh.material as MeshBasicMaterial).opacity = 0.9
+  } }
 }
 
 const contact = (at: Vector3, time: number) =>

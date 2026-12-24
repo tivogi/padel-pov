@@ -34,6 +34,9 @@ const policy = (): Plugin => ({
 /** Link previews need a full address, known only when it is published: SITE=https://… npm run build */
 const preview = (): Plugin => ({
   name: 'preview',
+  configResolved(config) {
+    if (config.command === 'build' && !process.env.SITE) config.logger.warn('SITE is not set: links shared from this build will have no picture.')
+  },
   transformIndexHtml: (html) => html.replaceAll('%SITE%', process.env.SITE ?? '.'),
 })
 

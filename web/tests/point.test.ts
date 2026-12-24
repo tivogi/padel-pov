@@ -1,6 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { at, calm, gaze, RATE, SPEED } from '../src/gaze.ts'
 import { BrokenPoint, check, Point } from '../src/point.ts'
 
 const folder = new URL('../public/points/', import.meta.url)
@@ -47,39 +46,6 @@ describe.each(points)('%s', (_name, point) => {
     expect(speeds[Math.floor(speeds.length * 0.99)]).toBeLessThan(8)
     expect(speeds.at(-1)).toBeLessThan(14)
   })
-
-  it('is watched without making anyone sick', () => {
-    for (let i = 0; i < 4; i++) {
-      const g = gaze(point, i)
-      for (const track of [g.yaw, g.pitch]) {
-        const fastest = Math.max(...track.map((v, k) => (k ? Math.abs(v - track[k - 1]!) * RATE : 0)))
-        expect(fastest).toBeLessThanOrEqual(SPEED + 1e-6)
-      }
-      expect(Math.max(...g.yaw.map(Math.abs))).toBeLessThan(75)
-      expect(Math.min(...g.eyes.map((e) => e[1]))).toBeGreaterThan(1.3)
-      expect(Math.max(...g.eyes.map((e) => e[1]))).toBeLessThan(2)
-    }
-  })
-
-  it('keeps in view the ball that is ahead', () => {
-    for (let i = 0; i < 4; i++) {
-      const g = gaze(point, i)
-      const away = point.file.players[i]!.side === 'far' ? 1 : -1
-      let seen = 0
-      let total = 0
-      for (let t = 0; t < point.end; t += 0.04) {
-        const ball = point.ball(t)
-        if (!ball) continue
-        const [x, , z] = g.eyes[Math.round(t * RATE)]!
-        const ahead = (ball[2] - z) * away
-        if (ahead < 1) continue // beside or behind: nobody can look there
-        const angle = (Math.atan2((ball[0] - x) * -away, ahead) * 180) / Math.PI
-        total++
-        if (Math.abs(angle - at(g.yaw, t)) < 45) seen++
-      }
-      expect(seen / total).toBeGreaterThan(0.93)
-    }
-  })
 })
 
 describe('a file that is not right', () => {
@@ -93,20 +59,5 @@ describe('a file that is not right', () => {
     ['hits in disorder', { ...good, hits: good.hits.toReversed() }],
   ])('is refused: %s', (_, bad) => {
     expect(() => check(bad)).toThrow(BrokenPoint)
-  })
-})
-
-describe('calm', () => {
-  it('does not move for small things', () => {
-    const wobble = Array.from({ length: 200 }, (_, i) => 5 * Math.sin(i / 5))
-    const out = calm(wobble, 12)
-    expect(Math.max(...out) - Math.min(...out)).toBeLessThan(1e-9)
-  })
-  it('turns a sudden jump into a bounded turn, that starts before it', () => {
-    const jump = Array.from({ length: 200 }, (_, i) => (i < 100 ? 0 : 90))
-    const out = calm(jump, 12)
-    expect(Math.max(...out.map((v, i) => (i ? (v - out[i - 1]!) * RATE : 0)))).toBeLessThanOrEqual(SPEED + 1e-6)
-    expect(out[95]).toBeGreaterThan(1)
-    expect(out.at(-1)).toBeCloseTo(78, 0)
   })
 })

@@ -36,7 +36,7 @@ npm ci
 npm run dev
 npm test                            # pure functions
 npm run build                       # types and page; SITE=https://… for the share picture
-npm run e2e                         # real browser; CHROMIUM=path if Playwright has none
+npm run e2e                         # real browser, drawn by the processor; GPU=1 uses the card, CHROMIUM=path if Playwright has none
 npm run pictures                    # the pictures of the README and the share picture
 uv run tools/figure.py              # models the body again
 ```

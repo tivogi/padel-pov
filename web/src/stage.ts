@@ -4,27 +4,105 @@ import {
   ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { Ball } from './ball.ts'
-import { INK, mix } from './colour.ts'
-import { type Court, court, stands } from './court.ts'
+import { HAZE, INK, PAIR } from './colour.ts'
+import { BOARD, boardAt, type Court, court, stands } from './court.ts'
 import { type Aim, type Cloth, Figure, type Look } from './figure.ts'
-import { at, clamp, type Gaze, gaze, RATE } from './gaze.ts'
-import { JOINTS, type Point } from './point.ts'
+import { clamp, type Gaze, gaze, look } from './gaze.ts'
+import { JOINTS, type Point, type Vec } from './point.ts'
 
 export const FLIGHT = 1.8 // seconds
 const LOOKS: Look[] = [
-  { skin: '#d59a75', shirt: INK.line, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#3a2420', head: 'hair long', racket: '#d96f5b' },
-  { skin: '#a5694c', shirt: INK.line, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#f5f7f2', head: 'cap', racket: INK.line },
-  { skin: '#c98663', shirt: INK.frame, shorts: INK.glass, shoes: '#f5f7f2', hair: '#6b3f28', head: 'hair long', racket: INK.glass },
-  { skin: '#e2ab87', shirt: INK.frame, shorts: INK.glass, shoes: '#f5f7f2', hair: '#201615', head: 'hair short', racket: '#f0a07f' },
+  { skin: '#d59a75', shirt: PAIR.far.fill, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#3a2420', head: 'hair long', racket: '#d96f5b' },
+  { skin: '#a5694c', shirt: PAIR.far.fill, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#f5f7f2', head: 'cap', racket: INK.glass },
+  { skin: '#c98663', shirt: PAIR.near.fill, shorts: INK.glass, shoes: '#f5f7f2', hair: '#6b3f28', head: 'hair long', racket: INK.glass },
+  { skin: '#e2ab87', shirt: PAIR.near.fill, shorts: INK.glass, shoes: '#f5f7f2', hair: '#201615', head: 'hair short', racket: '#d96f5b' },
 ]
+/** What has to be in the picture from a place in the stand: the title, the turf and the top of the far wall. */
+export const frame = (p: Vector3): Vector3[] =>
+  [-1, 1].flatMap((s) => [new Vector3((s * BOARD.wide) / 2, 0, boardAt(p)), new Vector3(s * 5.1, 0, 10), new Vector3(s * 5.1, 4.1, -10)])
+const CENTRE = new Vector3(0, 0, 0.4)
+const HIGHEST = (52 * Math.PI) / 180 // a stand steeper than this is a map
 const smooth = (k: number) => k * k * (3 - 2 * k)
 const part = (k: number, from: number, to: number) => smooth(clamp((k - from) / (to - from), 0, 1))
 
-interface Pose {
+/** Where the camera is, a place that it looks at, and its vertical angle. */
+export interface Pose {
   p: Vector3
   l: Vector3
   fov: number
 }
+
+/**
+ * The seat of the real camera. On a screen that is taller than what it saw, the same seat some rows higher, with a
+ * longer lens: the court is longer than wide, so from there it fills the screen.
+ */
+export function standAt(seat: Vec, shape: number): Pose {
+  const real = new Vector3(...seat).sub(CENTRE)
+  const low = Math.atan2(real.y, real.z)
+  const from = (angle: number) => {
+    const far = real.length() * (1 + 0.4 * ((angle - low) / (HIGHEST - low)))
+    return fit(new Vector3(real.x, Math.sin(angle) * far, Math.cos(angle) * far).add(CENTRE), shape)
+  }
+  let best = from(low)
+  if (best.spare < 0.01) return best
+  let [a, b] = [low, HIGHEST]
+  for (let i = 0; i < 12; i++) {
+    const middle = (a + b) / 2
+    best = from(middle)
+    if (best.spare > 0) a = middle
+    else b = middle
+  }
+  return best
+}
+
+/** The narrowest view from `p` with everything in it, in the middle. `spare` is the empty part of the height. */
+function fit(p: Vector3, shape: number): Pose & { spare: number } {
+  const all = frame(p)
+  let tilt = Math.atan2(-p.y, p.z)
+  let [up, down, side] = [0, 0, 0]
+  for (let i = 0; i < 4; i++) {
+    const [c, s] = [Math.cos(tilt), Math.sin(tilt)]
+    ;[up, down, side] = [-9, 9, 0]
+    for (const f of all) {
+      const [x, y, z] = [f.x - p.x, f.y - p.y, p.z - f.z]
+      const deep = z * c + y * s
+      const high = (y * c - z * s) / deep
+      up = Math.max(up, high)
+      down = Math.min(down, high)
+      side = Math.max(side, Math.abs(x) / deep)
+    }
+    if (i < 3) tilt += Math.atan((up + down) / 2)
+  }
+  const half = Math.max((up - down) / 2, (side * 1.02) / shape)
+  const l = new Vector3(p.x, p.y + Math.sin(tilt) * 20, p.z - Math.cos(tilt) * 20)
+  return { p, l, fov: (Math.atan(half) * 360) / Math.PI, spare: 1 - (up - down) / 2 / half }
+}
+
+/** One moment of the way from a place to another: over the walls, never through the glass. */
+export function path(from: Vector3, to: Vector3, k: number): Vector3 {
+  const down = to.y < from.y
+  // Going down the camera advances first and drops later; going up it is the other way around.
+  const at = (share: number, first: number) => {
+    const early = smooth(clamp(share * (1 + first), 0, 1))
+    const late = smooth(clamp(share * (1 + first) - first, 0, 1))
+    const [flat, high] = down ? [early, late] : [late, early]
+    const p = new Vector3().lerpVectors(from, to, flat)
+    p.y = from.y + (to.y - from.y) * high + Math.sin(((flat + high) / 2) * Math.PI) * 1.5
+    return p
+  }
+  let first = 0
+  if (Math.max(from.z, to.z) > WALL.z)
+    for (; first < 0.9; first += 0.05) {
+      let clear = true
+      for (let i = 0; i <= 60 && clear; i++) {
+        const p = at(i / 60, first)
+        clear = Math.abs(p.z - WALL.z) > 0.6 || p.y > WALL.high
+      }
+      if (clear) break
+    }
+  return at(k, first)
+}
+const WALL = { z: 10, high: 4.4 }
 
 export class Stage {
   readonly camera = new PerspectiveCamera(22, 1, 0.05, 260)
@@ -39,12 +117,13 @@ export class Stage {
   private readonly ball = new Ball()
   private readonly joints = new Float64Array(JOINTS * 3)
   private readonly cloth: Cloth
-  private readonly seat = new Vector3()
+  private seat!: Pose
   private point!: Point
   private gazes: Gaze[] = []
   private from: Pose | null = null
   private flown = 1
   private flesh = 0
+  private time = 0
 
   constructor(canvas: HTMLCanvasElement, cloth: Cloth, keep = false) {
     this.cloth = cloth
@@ -52,8 +131,8 @@ export class Stage {
     this.renderer.shadowMap.enabled = true
     this.renderer.shadowMap.type = PCFShadowMap
     this.renderer.toneMapping = NoToneMapping
-    this.scene.background = new Color(INK.dusk)
-    this.scene.fog = new Fog(mix(INK.dusk, INK.line, 0.12), 30, 120)
+    this.scene.background = new Color(HAZE)
+    this.scene.fog = new Fog(HAZE, 30, 130)
     this.scene.add(sky(), new HemisphereLight('#ffe3d2', '#7c8fd0', 1.55))
     const sun = new DirectionalLight('#ffe0bd', 2.5)
     sun.position.set(-17, 10.5, 7)
@@ -62,7 +141,8 @@ export class Stage {
     Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 15, bottom: -15, near: 1, far: 52 })
     sun.shadow.bias = -0.0005
     sun.shadow.normalBias = 0.02
-    sun.shadow.radius = 2.5
+    sun.shadow.radius = 5
+    sun.shadow.intensity = 0.62
     this.scene.add(sun)
     this.court = court(this.renderer.capabilities.getMaxAnisotropy())
     const { all, behind } = stands()
@@ -88,7 +168,15 @@ export class Stage {
     })
     this.gazes = point.file.players.map((_, i) => gaze(point, i, still))
     this.ball.follow(point)
-    this.seat.set(...point.file.camera.at)
+    this.settle()
+  }
+
+  private settle(): void {
+    this.seat = standAt(this.point.file.camera.at, this.width / this.height)
+    // The board of the title lies back a little, towards whoever looks from above.
+    const { board } = this.court
+    board.position.z = boardAt(this.seat.p)
+    board.rotation.x = -0.6 * Math.atan2(this.seat.p.y, this.seat.p.z - board.position.z)
   }
 
   /** `now` jumps there without flying, for people who asked for less movement. */
@@ -107,51 +195,35 @@ export class Stage {
     return this.camera.getWorldDirection(new Vector3()).multiplyScalar(8).add(this.camera.position)
   }
 
-  /** The seat of the real camera. What it saw always fits, whatever the shape of the screen. */
-  private stand(): Pose {
-    const { at: seat, looks_at, vertical_fov } = this.point.file.camera
-    const wide = (Math.tan((vertical_fov * Math.PI) / 360) * 16) / 9
-    const shape = this.width / this.height
-    const half = Math.max(Math.tan((vertical_fov * Math.PI) / 360), (wide * 0.97) / shape)
-    const look = new Vector3(...looks_at)
-    return { p: new Vector3(...seat), l: look, fov: (Math.atan(half) * 360) / Math.PI }
-  }
-
   private inside(time: number): Pose {
-    const g = this.gazes[this.view]!
-    const i = clamp(Math.round(time * RATE), 0, g.eyes.length - 1)
-    const e = g.eyes[i]!
-    const next = g.eyes[Math.min(i + 1, g.eyes.length - 1)]!
-    const k = clamp(time * RATE - i, 0, 1)
-    const away = this.point.file.players[this.view]!.side === 'far' ? 1 : -1
-    const yaw = (at(g.yaw, time) * Math.PI) / 180
-    const pitch = (at(g.pitch, time) * Math.PI) / 180
-    const way = new Vector3(Math.sin(yaw) * -away * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * away * Math.cos(pitch))
-    const p = new Vector3(e[0] + (next[0] - e[0]) * k, e[1] + (next[1] - e[1]) * k, e[2] + (next[2] - e[2]) * k)
-    p.addScaledVector(new Vector3(way.x, 0, way.z).normalize(), 0.07)
-    // 62 degrees up and down, unless a wide screen would show more than 92 from side to side and bend the edges.
-    const half = Math.min(Math.tan((31 * Math.PI) / 180), Math.tan((46 * Math.PI) / 180) / (this.width / this.height))
-    return { p, l: way.multiplyScalar(8).add(p), fov: (Math.atan(half) * 360) / Math.PI }
+    const { eye, way, half } = look(this.gazes[this.view]!, time, this.width / this.height)
+    const p = new Vector3(...eye)
+    return { p, l: new Vector3(...way).multiplyScalar(8).add(p), fov: (Math.atan(half) * 360) / Math.PI }
   }
 
+  /** Can be called as often as the page likes: the same size again does nothing, and a new one is drawn at once. */
   size(width: number, height: number, sharp: number): void {
+    if (width < 1 || height < 1) return
+    if (width === this.width && height === this.height && sharp === this.renderer.getPixelRatio()) return
     this.width = width
     this.height = height
     this.renderer.setPixelRatio(sharp)
     this.renderer.setSize(width, height, false)
     this.camera.aspect = width / height
+    if (!this.point) return
+    this.settle()
+    this.draw(this.time, 0)
   }
 
   draw(time: number, dt: number): void {
-    const to = this.view >= 0 ? this.inside(time) : this.stand()
+    this.time = time
+    const to = this.view >= 0 ? this.inside(time) : { ...this.seat, p: this.seat.p.clone(), l: this.seat.l.clone() }
     let k = 1
     if (this.from) {
       this.flown = Math.min(1, this.flown + dt / FLIGHT)
       k = smooth(this.flown)
       const { p, l, fov } = this.from
-      to.p.lerpVectors(p, to.p, k)
-      // Over the glass, not through the posts.
-      to.p.y += Math.sin(k * Math.PI) * 1.5
+      to.p.copy(path(p, to.p, this.flown))
       to.l.lerpVectors(l, to.l, smooth(Math.min(1, k * 1.12)))
       to.fov = fov + (to.fov - fov) * k
       if (this.flown >= 1) this.from = null
@@ -175,10 +247,12 @@ export class Stage {
     this.figures.forEach((figure, i) => {
       this.point.joints(i, time, this.joints)
       const eye = new Vector3(...this.point.eyes(i, time))
-      figure.pose(this.joints, depth, this.flesh, this.seat, eye, target, this.aim(i, time))
       figure.wear(!(i === this.view && real > 0.8))
-      figure.fade(this.point.sees(i, time) ? 1 : 0.35)
+      figure.fade(this.point.sees(i, time))
+      figure.pose(this.joints, depth, this.flesh, this.seat.p, eye, target, this.aim(i, time))
+      figure.draw(this.flesh, this.camera, this.height)
     })
+    this.court.draw(this.camera, this.height)
     this.ball.draw(this.point, time, this.camera, this.height, this.flesh)
     this.renderer.render(this.scene, this.camera)
   }
@@ -213,7 +287,7 @@ export class Stage {
       out.bottom = Math.max(out.bottom, y)
     }
     for (const j of f.j) add(j, 0)
-    add(f.j[0]!, 0.36)
+    add(f.head, 0.17)
     return out
   }
 }
@@ -225,10 +299,10 @@ function sky(): Mesh {
     side: BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { low: c('#ffd9b5'), middle: c(INK.dusk), high: c('#8d8fc4') },
+    uniforms: { low: c(HAZE), middle: c(INK.dusk), high: c('#8d8fc4') },
     vertexShader: 'varying float h; void main(){ h = normalize(position).y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `uniform vec3 low, middle, high; varying float h;
-      void main(){ gl_FragColor = vec4(mix(mix(low, middle, smoothstep(0.0, 0.16, h)), high, smoothstep(0.14, 0.62, h)), 1.0); }`,
+      void main(){ gl_FragColor = vec4(mix(mix(low, middle, smoothstep(0.02, 0.2, h)), high, smoothstep(0.16, 0.66, h)), 1.0); }`,
   })
   const dome = new Mesh(new SphereGeometry(200, 32, 16), material)
   dome.renderOrder = -1

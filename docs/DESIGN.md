@@ -8,7 +8,7 @@ First, "I know this place". Then the flight, and a small shock: the ball comes a
 
 ## Signature
 
-One movement. Touch a player and time stops while the camera leaves the stand, crosses the glass and settles in that player's eyes. Then the point goes on.
+One movement. Touch a player and time stops while the camera leaves the stand, goes over the glass and settles in that player's eyes. Then the point goes on.
 
 ## Tokens
 
@@ -23,20 +23,22 @@ One movement. Touch a player and time stops while the camera leaves the stand, c
 | Frame | `#1B2A3A` | Metal, labels, text on light |
 | Dusk | `#F0A07F` | Sky and surroundings |
 
-**Type.** Saira: wide for the title painted on the turf, normal for text.
+**Type.** Saira: wide for the title on the board, normal for text.
 
 ## Layout
 
-The first thing on screen is **what the camera saw**: the real place of the camera, and four flat figures of dots and lines. That explains the computer vision without a paragraph. The title is painted on the turf, stretched like the advertising of a real court so it reads well from the stand.
+The first thing on screen is **what the camera saw**: the real place of the camera, and four flat paper figures with a dot at each joint, one pair light and the other dark. That explains the computer vision without a paragraph. When the camera loses a player, only the outline stays. The title is on a board in front of the court, where a real one has its advertising, and never touches a foot.
 
-Everything else lives in one dark desk under the court: what is happening, who is looking, and the line of time. That line is the drawing of the rally itself, a zigzag that crosses the net with the name of each stroke. Nothing covers the court except a small box with the point, the explanation and the language.
+Everything else lives in one dark desk under the court: what is happening, who is looking, and the line of time. That line is the drawing of the rally itself, a zigzag that crosses the net with the name of each stroke. Nothing covers the court except the four labels and a small box with the point, the explanation and the language. On a phone that box becomes a bar above the court. The desk takes the room its words need and the court gets the rest, so no control ever leaves the screen, also with letters twice as large.
+
+Each point is called by what happens in it, read from its own file: "7 shots, a smash ends it". The four labels are placed together, clear of each other, of the ball and of the title. While the point plays they only show the name; stopped, also the distance to the net.
 
 ## Motion
 
 | What moves | Why | How |
 |---|---|---|
 | Camera flight | It is the whole idea: dots gain depth and become people | 1.8 s, slow at both ends, with time stopped |
-| Head | Follows the ball as a person would | Ignores small moves, at most 120° per second |
+| Head | Follows the ball as a person would | Ignores small moves, at most 120° per second. At one's own hits it steps back up to 65 cm, so the ball stays in the picture |
 | Ring on the floor or the glass | Shows where the ball touched | Grows and fades where it happened |
 | Your own hit | You feel it is yours | Time holds for 70 milliseconds |
 
@@ -46,7 +48,7 @@ It needs no animation library: the flight is a function of time next to the rend
 
 **Sound** is off until someone asks for it. Hits and bounces are made on the spot and come from where they happen.
 
-Measured on a Radeon RX 580 at 1440 by 900: 60 frames per second. A slower card gets fewer pixels, not fewer frames.
+On 2026-12-23 it ran at 60 frames per second on a Radeon RX 580, at 1440 by 900. The crowd, the bodies and the labels were redrawn a day later and that has not been measured again. A slower card gets fewer pixels, not fewer frames.
 
 ## States
 

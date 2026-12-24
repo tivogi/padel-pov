@@ -1,13 +1,13 @@
 @import '../../design/tokens.css';
 
+/* Sizes are in letters (em): whoever reads with large ones gets the layout of a smaller screen. */
+
 * {
   box-sizing: border-box;
   margin: 0;
 }
-html,
-body {
-  height: 100%;
-  overflow: hidden;
+html {
+  overscroll-behavior: none;
 }
 body {
   --face: 'Saira Variable', Saira, system-ui, sans-serif;
@@ -29,15 +29,15 @@ button {
   cursor: pointer;
   touch-action: manipulation;
 }
+[hidden] {
+  display: none;
+}
 :focus-visible {
   outline: 3px solid var(--ball);
   outline-offset: 3px;
 }
 #who:focus {
   outline: none;
-}
-.languages button {
-  position: relative;
 }
 .unseen {
   position: absolute;
@@ -46,16 +46,32 @@ button {
   overflow: hidden;
   clip-path: inset(50%);
 }
-#court {
-  position: fixed;
-  inset: 0 0 auto;
+.short {
+  display: none;
+}
+
+/* The desk takes what its words need and the court takes the rest. If both do not fit, the page scrolls. */
+main {
+  --least: max(140px, 9em);
+  display: grid;
+  grid-template: auto minmax(var(--least), 1fr) auto / minmax(0, 1fr);
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+#scene {
+  grid-row: 2;
+  position: relative;
+  overflow: hidden;
+}
+#court,
+#cut {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: var(--court, 60%);
-  display: block;
+  height: 100%;
 }
 #cut {
-  position: fixed;
-  inset: 0;
   background: var(--frame);
   opacity: 0;
   pointer-events: none;
@@ -72,49 +88,32 @@ button {
 /* ---------- top ---------- */
 
 header {
-  position: fixed;
+  position: absolute;
   inset: 0 0 auto;
   z-index: 3;
   display: flex;
-  align-items: start;
   justify-content: end;
   padding: clamp(0.9rem, 2.2vw, 1.75rem) var(--side);
   pointer-events: none;
 }
-header > * {
-  pointer-events: auto;
-}
 .corner {
   display: flex;
-  flex: none;
-  margin-left: auto;
   background: var(--frame);
   color: var(--line);
+  pointer-events: auto;
 }
 .corner button {
   min-width: 44px;
   min-height: 44px;
   padding: 0 0.8rem;
   font-weight: 650;
+  white-space: nowrap;
 }
 .languages {
   display: flex;
 }
-.pick {
-  min-width: 0;
-}
-.pick select {
-  max-width: 100%;
-  background: var(--frame);
-  border: 0;
-  border-radius: 0;
-  text-overflow: ellipsis;
-}
-.pick select:hover {
-  background: var(--ball);
-  color: var(--frame);
-}
 .languages button {
+  position: relative;
   padding: 0 0.55rem;
 }
 .languages [aria-pressed='true'] {
@@ -122,17 +121,57 @@ header > * {
   text-decoration-thickness: 3px;
   text-underline-offset: 0.35em;
 }
+/* The words that are seen are ours, so they are never cut; the list that opens is the one of the system. */
+.pick {
+  position: relative;
+  min-width: 0;
+  min-height: 44px;
+}
+#picked {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  height: 100%;
+  padding: 0 0.9rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+#picked::after {
+  content: '';
+  width: 0.7em;
+  height: 0.42em;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--frame);
+  color: var(--line);
+  opacity: 0;
+  cursor: pointer;
+}
+.pick:hover,
+.pick:focus-within:has(:focus-visible),
 .corner button:hover,
 .corner button:focus-visible {
   background: var(--ball);
   color: var(--frame);
 }
+.pick:focus-within:has(:focus-visible) {
+  outline: 3px solid var(--ball);
+  outline-offset: 3px;
+}
+
 /* ---------- players, from the stand ---------- */
 
 #tags {
-  position: fixed;
-  inset: 0 0 auto;
-  height: var(--court, 60%);
+  position: absolute;
+  inset: 0;
   z-index: 2;
   overflow: hidden;
   pointer-events: none;
@@ -146,9 +185,8 @@ header > * {
 }
 .flag {
   position: absolute;
-  left: 50%;
-  bottom: calc(100% + 9px);
-  transform: translateX(-50%);
+  left: 0;
+  top: 0;
   white-space: nowrap;
   padding: 0.2rem 0.55rem 0.28rem;
   background: var(--frame);
@@ -158,13 +196,10 @@ header > * {
   font-stretch: 88%;
   font-variant-numeric: tabular-nums;
 }
-.flag::after {
-  content: '';
+.stem {
   position: absolute;
   left: 50%;
-  top: 100%;
   width: 2px;
-  height: 9px;
   margin-left: -1px;
   background: var(--frame);
 }
@@ -175,20 +210,20 @@ header > * {
 .flag small {
   font-size: inherit;
 }
-.under .flag {
-  bottom: auto;
-  top: calc(100% + 9px);
-}
-.under .flag::after {
-  top: auto;
-  bottom: 100%;
+/* While it plays, only who is who. The measure is for whoever stops to look. */
+.running .flag small {
+  display: none;
 }
 .tag:hover .flag,
 .tag:focus-visible .flag,
-.tag:hover .flag::after,
-.tag:focus-visible .flag::after {
+.tag:hover .stem,
+.tag:focus-visible .stem {
   background: var(--ball);
   color: var(--frame);
+}
+.tag:hover,
+.tag:focus-visible {
+  z-index: 1;
 }
 .tag:focus-visible {
   outline-offset: 0;
@@ -202,14 +237,13 @@ body:not([data-state='ready']) #tags {
 /* ---------- the desk ---------- */
 
 #desk {
-  --tall: 92px;
-  position: fixed;
-  inset: var(--court, auto) 0 0;
-  z-index: 3;
+  --tall: max(92px, 5.4rem);
+  --gap: 0.55rem;
+  --pad: 0.8rem;
+  grid-row: 3;
   display: grid;
-  align-content: space-evenly;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.55rem 1.5rem;
+  gap: var(--gap) 1.5rem;
   align-items: center;
   padding: 0.85rem var(--side) max(0.85rem, env(safe-area-inset-bottom));
   background: var(--frame);
@@ -221,9 +255,8 @@ body:not([data-state='ready']) #tags {
   font-stretch: 112%;
   line-height: 1.05;
   letter-spacing: -0.015em;
-  min-height: 1.05em;
-  text-wrap: balance;
 }
+/* The place of the second sentence is always kept: when it comes, nothing moves. */
 #fact {
   margin-top: 0.2rem;
   min-height: 1.4em;
@@ -233,15 +266,19 @@ body:not([data-state='ready']) #tags {
   margin-left: 0.9em;
   color: var(--glass);
 }
-.moves {
+.moves,
+.ways,
+.extras,
+.eyes {
   display: flex;
   align-items: center;
-  gap: 0.2rem;
 }
-.moves button,
-.pick select {
+.moves {
+  gap: 0.5rem;
+}
+.moves button {
   min-height: 44px;
-  padding: 0 0.8rem;
+  padding: 0 var(--pad);
   font-weight: 650;
   white-space: nowrap;
 }
@@ -259,12 +296,8 @@ body:not([data-state='ready']) #tags {
   color: var(--frame);
   margin-right: 0.5rem;
 }
-[data-view='stand'] #back,
-[data-view='stand'] .eyes {
+[data-view='stand'] .ways {
   display: none;
-}
-.eyes {
-  display: flex;
 }
 .eyes button {
   min-width: 44px;
@@ -282,6 +315,7 @@ body:not([data-state='ready']) #tags {
   flex: none;
   width: 56px;
   height: 56px;
+  padding: 0;
   background: var(--line);
   color: var(--frame);
 }
@@ -298,6 +332,7 @@ body:not([data-state='ready']) #tags {
 .line {
   position: relative;
   flex: 1;
+  min-width: 0;
   height: var(--tall);
   background: var(--turf);
 }
@@ -343,15 +378,15 @@ body:not([data-state='ready']) #tags {
   font-weight: 600;
   font-stretch: 85%;
   line-height: 1;
-  padding: 0 3px;
+  padding: 1px 4px 2px;
   background: var(--turf);
   visibility: hidden;
 }
 #hits .far em {
-  bottom: 11px;
+  bottom: 10px;
 }
 #hits .near em {
-  top: 11px;
+  top: 10px;
 }
 #hits .named em {
   visibility: visible;
@@ -361,6 +396,15 @@ body:not([data-state='ready']) #tags {
   width: 14px;
   height: 14px;
   margin: -7px;
+}
+/* The stroke of this moment is the flag of the playhead, not something it crosses out. */
+#hits .now {
+  z-index: 1;
+}
+#hits .now em {
+  background: var(--ball);
+  color: var(--frame);
+  font-weight: 700;
 }
 #time {
   position: absolute;
@@ -398,12 +442,17 @@ body:not([data-state='ready']) #tags {
 /* ---------- when something is missing ---------- */
 
 #notice {
-  position: fixed;
-  left: var(--side);
-  bottom: 1.5rem;
+  position: absolute;
+  left: 0;
+  bottom: 0;
   z-index: 4;
-  max-width: 44ch;
-  font-size: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  max-width: 100%;
+  padding: 0.75rem var(--side);
+  font-size: 1.15rem;
   font-weight: 650;
 }
 #notice:empty {
@@ -416,18 +465,28 @@ body:not([data-state='ready']) #tags {
   color: var(--line);
   font-weight: 650;
 }
+#notice button:hover {
+  background: var(--turf);
+}
+[data-state='ready'] #notice {
+  right: 0;
+  background: var(--line);
+}
+#notice :focus-visible {
+  outline-color: var(--turf);
+}
 body:not([data-state='ready']) #desk {
   visibility: hidden;
 }
+[data-state='no3d'] #desk {
+  display: none;
+}
 [data-state='no3d'] main {
-  position: fixed;
-  inset: 0;
   background: url('/share.png') center / cover;
 }
 [data-state='no3d'] #notice {
-  inset: auto 0 0;
-  max-width: none;
-  padding: 1.25rem var(--side);
+  right: 0;
+  padding-block: 1.25rem;
   background: var(--frame);
   color: var(--line);
 }
@@ -442,23 +501,35 @@ body:not([data-state='ready']) #desk {
 /* ---------- how it works ---------- */
 
 dialog {
-  width: min(44rem, 100% - 1.5rem);
-  max-height: min(86dvh, 54rem);
+  --edge: clamp(1.1rem, 4vw, 2.5rem);
+  width: min(47rem, 100% - 1.5rem);
+  max-height: min(90dvh, 60rem);
   margin: auto;
-  padding: clamp(1.25rem, 4vw, 2.5rem);
+  padding: 0;
   border: 0;
   background: var(--line);
   color: var(--frame);
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
+}
+dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
 }
 dialog::backdrop {
   background: rgb(27 42 58 / 0.72);
 }
-dialog form {
-  position: sticky;
-  top: 0;
-  float: right;
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: clamp(0.8rem, 2.5vw, 1.5rem) var(--edge) clamp(0.7rem, 1.8vw, 1rem);
+  border-bottom: 1px solid rgb(27 42 58 / 0.2);
+}
+.read {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem var(--edge) var(--edge);
 }
 .close {
   min-height: 44px;
@@ -467,16 +538,18 @@ dialog form {
   color: var(--line);
   font-weight: 650;
 }
+.close:hover {
+  background: var(--turf);
+}
 dialog :focus-visible {
   outline-color: var(--turf);
 }
 dialog h2 {
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-size: clamp(1.3rem, 4vw, 2.1rem);
   font-weight: 780;
   font-stretch: 112%;
   line-height: 1.05;
   letter-spacing: -0.015em;
-  margin: 0 7rem 1rem 0;
   text-wrap: balance;
 }
 dialog h3 {
@@ -487,10 +560,46 @@ dialog h3 {
 dialog p,
 dialog dd,
 dialog li {
-  max-width: 62ch;
+  max-width: 64ch;
 }
-dl {
-  margin-top: 1rem;
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 1.1rem 0 1.4rem;
+}
+figure svg,
+figure canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  background: var(--frame);
+}
+figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.95rem;
+  line-height: 1.3;
+}
+#flat path {
+  fill: none;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+#flat .floor {
+  stroke: var(--glass);
+  stroke-width: 0.3;
+  opacity: 0.55;
+}
+#flat .thread {
+  stroke: var(--line);
+  stroke-width: 0.45;
+}
+#flat .joint {
+  fill: var(--line);
+}
+#flat .ball {
+  fill: var(--ball);
 }
 dt {
   font-weight: 750;
@@ -499,13 +608,14 @@ dt {
 dd {
   margin: 0;
 }
-.proof {
+.proof,
+.limits {
   padding: 0;
   list-style: none;
 }
 .proof li {
   display: grid;
-  grid-template-columns: 7.5rem 1fr;
+  grid-template-columns: 5.75rem 1fr;
   gap: 1rem;
   align-items: baseline;
   padding: 0.55rem 0;
@@ -517,71 +627,81 @@ dd {
   font-stretch: 88%;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.limits li + li {
+  margin-top: 0.6rem;
 }
 .credit {
   margin-top: 1.5rem;
   font-size: 0.95rem;
 }
+.credit + .credit,
+#proof + .credit {
+  margin-top: 0.25rem;
+}
 dialog a {
   color: var(--turf);
 }
 
+@media (min-width: 62.51em) and (min-height: 46em) {
+  #desk {
+    --tall: 104px;
+  }
+}
+
 /* ---------- smaller screens ---------- */
 
-@media (max-width: 1000px) {
+/* The caption and the buttons share a row: narrower letters, and then each sentence has its own line. */
+@media (max-width: 90em) {
+  #fact {
+    font-stretch: 91%;
+  }
+}
+@media (max-width: 79.5em) {
+  #fact {
+    min-height: 2.8em;
+  }
+  #fact span {
+    display: block;
+  }
+  #fact span + span {
+    margin-left: 0;
+  }
+}
+@media (max-width: 62.5em) {
   #desk {
     grid-template-columns: minmax(0, 1fr);
   }
   .moves {
-    flex-wrap: wrap;
-    margin-left: -0.8rem;
+    justify-content: space-between;
+    margin-inline: 0 calc(-1 * var(--pad));
   }
-  #back {
-    margin-left: 0.8rem;
+  [data-view='stand'] .moves {
+    margin-inline: calc(-1 * var(--pad));
   }
 }
-@media (max-width: 700px) {
-  body {
-    font-size: 1rem;
+@media (min-width: 44.01em) and (max-width: 62.5em) and (min-height: 31.01em) {
+  #fact {
+    min-height: 1.4em;
   }
+  #fact span {
+    display: inline;
+  }
+  #fact span + span {
+    margin-left: 0.9em;
+  }
+}
+/* A screen held up has height to spare: the menu does not lie over the far players. */
+@media (max-width: 62.5em) and (min-height: 50em) {
   header {
+    position: static;
     padding: 0;
-  }
-  .corner {
-    width: 100%;
-  }
-  .pick {
-    flex: 1;
-  }
-  .corner button,
-  .pick select {
-    padding: 0 0.6rem;
-    font-stretch: 88%;
-  }
-  #desk {
-    gap: 0.45rem;
-    padding-block: 0.7rem max(0.7rem, env(safe-area-inset-bottom));
-  }
-  .moves {
-    margin-inline: -0.6rem;
-    gap: 0;
-  }
-  .moves button {
-    padding: 0 0.6rem;
-  }
-  #back {
-    margin-inline: 0.6rem 0.3rem;
-  }
-  .rally {
-    gap: 0.6rem;
-  }
-  .proof li {
-    grid-template-columns: 1fr;
-    gap: 0.2rem;
+    background: var(--frame);
   }
 }
 /* Little room over the court: only the number of each player. */
-@media (max-width: 700px), (max-height: 600px) {
+@media (max-width: 44em), (max-height: 37.5em) {
   .flag small {
     display: none;
   }
@@ -596,47 +716,171 @@ dialog a {
     padding: 0.15rem 0.6rem 0.2rem;
   }
 }
-/* A tall phone: the drawing of the rally takes the room that the court does not need. */
-@media (max-width: 700px) and (min-height: 700px) and (orientation: portrait) {
-  #desk {
-    --tall: clamp(92px, 100dvh - var(--court, 60dvh) - 15.5rem, 240px);
+@media (max-width: 44em) {
+  body {
+    font-size: 1rem;
   }
-  #hits em {
-    font-size: 0.95rem;
+  /* A bar of its own: with so little width it would cover the far players. */
+  header {
+    position: static;
+    padding: 0;
   }
-}
-@media (max-width: 480px) {
-  .pick select {
-    font-stretch: 76%;
+  .corner {
+    width: 100%;
   }
-}
-@media (max-width: 360px) {
+  .pick {
+    flex: 1;
+  }
   .corner button,
-  .pick select {
-    padding: 0 0.4rem;
-    font-stretch: 72%;
+  #picked {
+    padding: 0 0.7rem;
+    font-stretch: 88%;
   }
   #desk {
-    --tall: 76px;
+    --gap: 0.4rem;
+    --pad: 0.7rem;
+    padding-block: 0.7rem max(0.6rem, env(safe-area-inset-bottom));
+  }
+  #who {
+    font-size: 1.3rem;
+  }
+  #fact {
+    margin-top: 0.1rem;
+    min-height: 2.6em;
+    line-height: 1.3;
+  }
+  .moves button {
+    font-stretch: 92%;
+  }
+  .rally {
+    gap: 0.6rem;
+  }
+  .proof li {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}
+@media (max-width: 37em) {
+  #picked .long {
+    display: none;
+  }
+  #picked .short {
+    display: inline;
+  }
+  .pair {
+    grid-template-columns: 1fr;
+  }
+}
+/* A phone held up. In the eyes there is one more row of buttons, and the drawing of the rally gives it the room. */
+@media (max-width: 33em) {
+  #desk {
+    --row: calc(44px + var(--gap));
+  }
+  .moves {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--gap);
+    margin-inline: 0;
+  }
+  [data-view='stand'] .moves {
+    margin-inline: 0;
+  }
+  [data-view='stand'] #desk {
+    --tall: calc(max(92px, 5.4rem) + var(--row));
+  }
+  .ways {
+    justify-content: space-between;
+  }
+  .extras {
+    margin-inline: calc(-1 * var(--pad));
+  }
+  #who {
+    font-size: clamp(1rem, 5vw, 1.3rem);
+    font-stretch: 94%;
+  }
+}
+@media (max-width: 24em) {
+  .corner button,
+  #picked {
+    padding: 0 0.5rem;
+    font-stretch: 80%;
+  }
+  .languages button {
+    padding: 0;
   }
   #fact {
     font-size: 0.95rem;
-    font-stretch: 88%;
+    font-stretch: 86%;
+  }
+  #back .long {
+    display: none;
+  }
+  #back .short {
+    display: inline;
+  }
+}
+@media (max-width: 33em) and (max-height: 42em) {
+  #desk {
+    --tall: max(76px, 4.7rem);
+    padding-block: 0.5rem;
+  }
+  [data-view='stand'] #desk {
+    --tall: calc(max(76px, 4.7rem) + var(--row));
+  }
+}
+/* Letters so large that the menu needs more than one row. */
+@media (max-width: 19em) {
+  .corner {
+    flex-wrap: wrap;
+  }
+  .pick {
+    flex: 1 0 100%;
+  }
+  .moves,
+  .ways,
+  .extras {
+    flex-wrap: wrap;
   }
 }
 /* A phone on its side: everything in two rows. */
-@media (max-height: 500px) {
+@media (max-height: 31em) and (min-width: 33.01em) {
+  main {
+    --least: 7.5em;
+  }
   #desk {
     grid-template-columns: minmax(0, 1fr) auto;
     --tall: 44px;
+    --pad: 0.55rem;
     gap: 0.3rem 1rem;
     padding-block: 0.4rem;
   }
+  #who,
+  #fact {
+    font-size: 1rem;
+    line-height: 1.2;
+    margin: 0;
+  }
+  #fact {
+    min-height: 2.4em;
+    font-stretch: 88%;
+  }
+  #fact span {
+    display: block;
+  }
+  #fact span + span {
+    margin-left: 0;
+  }
   .corner button,
-  .pick select,
-  .moves button {
+  #picked {
     padding: 0 0.55rem;
+  }
+  .corner button,
+  #picked,
+  .moves button {
     font-stretch: 80%;
+  }
+  .moves {
+    gap: 0;
   }
   .eyes button {
     padding: 0;
@@ -644,26 +888,49 @@ dialog a {
   #back {
     padding: 0 0.7rem;
   }
-  #fact {
-    font-stretch: 88%;
-  }
-  #who,
-  #fact {
-    font-size: 1rem;
-    margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .moves {
-    flex-wrap: nowrap;
-  }
   #play {
     width: 44px;
     height: 44px;
   }
   #hits em {
     display: none;
+  }
+}
+@media (max-height: 31em) and (min-width: 44.01em) {
+  header {
+    padding: 0;
+  }
+  #picked .long {
+    display: none;
+  }
+  #picked .short {
+    display: inline;
+  }
+}
+/* On its side and small: the caption lies over the buttons. */
+@media (max-height: 31em) and (min-width: 33.01em) and (max-width: 50em) {
+  #desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .caption {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+}
+/* No room for a part that scrolls inside another: the whole explanation does. */
+@media (max-width: 20em), (max-height: 20em) {
+  dialog {
+    overflow: auto;
+  }
+  dialog[open] {
+    display: block;
+  }
+  .bar {
+    flex-wrap: wrap;
+  }
+  .read {
+    overflow: visible;
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -15,11 +15,12 @@
 <body data-view="stand" data-state="loading">
 <main>
   <h1 class="unseen" data-t="title"></h1>
-  <canvas id="court" aria-hidden="true"></canvas>
-  <div id="cut" aria-hidden="true"></div>
   <header>
     <div class="corner">
-      <label class="pick"><span class="unseen" data-t="points"></span><select id="points"></select></label>
+      <div class="pick">
+        <span id="picked" aria-hidden="true"><span class="long"></span><span class="short"></span></span>
+        <select id="points"></select>
+      </div>
       <button type="button" id="how" data-t="how" aria-haspopup="dialog"></button>
       <div class="languages" role="group" aria-label="Idioma / Language">
         <button type="button" lang="es" data-l="es">ES<span class="unseen">pañol</span></button>
@@ -27,18 +28,26 @@
       </div>
     </div>
   </header>
-  <div id="tags" role="group"></div>
-  <p id="notice" role="status"></p>
+  <div id="scene">
+    <canvas id="court" aria-hidden="true"></canvas>
+    <div id="cut" aria-hidden="true"></div>
+    <div id="tags" role="group"></div>
+    <p id="notice" role="status"></p>
+  </div>
   <section id="desk">
     <div class="caption">
       <p id="who" tabindex="-1"></p>
       <p id="fact"></p>
     </div>
     <div class="moves">
-      <button type="button" id="back"></button>
-      <div class="eyes" role="group" id="eyes"></div>
-      <button type="button" id="slow" aria-pressed="false" data-t="slow"></button>
-      <button type="button" id="sound" aria-pressed="false" data-t="sound"></button>
+      <div class="ways">
+        <button type="button" id="back"><span class="long" data-t="back"></span><span class="short" data-t="home"></span></button>
+        <div class="eyes" role="group" id="eyes"></div>
+      </div>
+      <div class="extras">
+        <button type="button" id="slow" aria-pressed="false" data-t="slow"></button>
+        <button type="button" id="sound" aria-pressed="false" data-t="sound"></button>
+      </div>
     </div>
     <div class="rally">
       <button type="button" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="sign" d=""/></svg></button>
@@ -49,7 +58,27 @@
       </div>
     </div>
   </section>
-  <dialog id="panel" aria-labelledby="panel-title"></dialog>
+  <dialog id="panel" aria-labelledby="heading">
+    <div class="bar">
+      <h2 id="heading" data-t="heading"></h2>
+      <form method="dialog"><button class="close" data-t="close"></button></form>
+    </div>
+    <div class="read">
+      <p data-t="intro"></p>
+      <div class="pair">
+        <figure>
+          <svg id="flat" viewBox="12 11 136 76.5" aria-hidden="true"></svg>
+          <figcaption data-t="flat"></figcaption>
+        </figure>
+        <figure>
+          <canvas id="solid" width="800" height="450" aria-hidden="true"></canvas>
+          <figcaption id="solidSays"></figcaption>
+        </figure>
+      </div>
+      <div id="proof"></div>
+      <p class="credit"><span data-t="author"></span> <a id="code" rel="noreferrer" data-t="code" hidden></a></p>
+    </div>
+  </dialog>
 </main>
 <noscript><p class="noscript">Padel POV necesita JavaScript para armar la cancha. / Padel POV needs JavaScript to build the court.</p></noscript>
 <script type="module" src="/src/main.ts"></script>

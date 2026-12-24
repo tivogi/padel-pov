@@ -17,6 +17,15 @@ describe('names on the line of time', () => {
     }
     expect(starts[0]).toBe(4)
   })
+  it('always have a place for the stroke of this moment', () => {
+    const marks = [0, 30, 62, 90, 118, 215].map((at) => ({ at, width: 48, above: true }))
+    marks.forEach((_, now) => {
+      const starts = fitting(marks, 220, now)
+      expect(starts[now]).not.toBeNull()
+      const shown = starts.filter((s) => s !== null)
+      shown.forEach((s, i) => i && expect(s - shown[i - 1]!).toBeGreaterThanOrEqual(56))
+    })
+  })
   it('puts the far side on top', () => {
     expect(row(-9)).toBeLessThan(row(0))
     expect(row(9)).toBeGreaterThan(row(0))

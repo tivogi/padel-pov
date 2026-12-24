@@ -72,6 +72,8 @@ Joints are known in the image. Their depth comes from what is true of any body: 
 
 The place comes from the head of that body, never lower than 1.32 metres. The direction is **not** measured, and the page says so. `gaze.ts` knows the whole point in advance, so it can follow the ball like a person and stay comfortable: it ignores small moves, turns at most 120° per second, and looks at the place of the next hit just before it happens.
 
+At the player's own hits the view gives up some exactness to stay watchable. A ball that passes 30 centimetres from the face leaves any screen, so for about half a second before and after the view steps back up to 65 centimetres from the eyes, and the racket is moved up to 40 so that it meets the ball. A test projects the ball at every own hit of the four points, on five shapes of screen: it is always inside the picture.
+
 ## Contract
 
 [`match.schema.json`](../contracts/match.schema.json) has the frame rate, the camera, four players with feet, eyes and joints in space, the path of the ball (always estimated), the frames in which the ball was visible, the hits, the bounces and how the point ends: the net stopped the ball, it was good and nobody answered, it went out, or the camera did not see enough. The pair that wins is worked out from that. Missing instants are `null`, never repeated values. The four points in [`web/public/points`](../web/public/points) follow it, and `rally.py` refuses to write one that does not.

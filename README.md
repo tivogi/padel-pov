@@ -2,11 +2,11 @@
 
 A real padel point, filmed by one camera, rebuilt in 3D. Press a player and live it through their eyes.
 
-![From the eyes of player 2: a backhand has just crossed the net and flies towards their partner](docs/img/eyes.png)
+![Through the eyes of player 4: a smash comes over the net and their partner stretches for it](docs/img/eyes.png)
 
-The same point, as the camera saw it:
+The same instant, as the camera saw it:
 
-![The court from the stand, with four stick figures, the ball and the line of the rally underneath](docs/img/stand.png)
+![The court from the stand, with four jointed paper figures, the ball and the line of the rally underneath](docs/img/stand.png)
 
 The page has four points of two professional finals. It uses no footage: the bodies, the court and the path of the ball are drawn from positions.
 
@@ -35,7 +35,7 @@ The camera is 28 metres from the centre of the court. In the real match the plac
 - **The data was lying about time.** The labels say 30 frames per second. The ball said otherwise: one frame in six is a copy of the one before. With the copies inside, no speed makes sense.
 - **A body from flat points.** Bones keep their length, feet touch the floor, knees bend one way. That is enough to stand each player up in 3D. One detail costs 38 cm at this distance: an ankle is not on the floor, it is a hand above it.
 - **A simulator that does not flatter.** Its balls have serves, lobs, smashes and a bounce that depends on the spin, and it shares no constant with the solver it judges. The first two versions were too easy, and outside reviews found it.
-- **Seeing through someone's eyes without getting dizzy.** The head follows the ball like a person: it ignores small moves, never turns faster than 120° per second, and looks at the place of the hit before the ball gets there.
+- **Seeing through someone's eyes without getting dizzy.** The head follows the ball like a person: it ignores small moves, never turns faster than 120° per second, and looks at the place of the hit before the ball gets there. At the player's own hits the view steps back up to 65 cm, because no screen can show a ball that passes 30 cm from the face.
 
 ## How it works
 

@@ -1,18 +1,29 @@
 /** The court with its official sizes: 20 by 10 metres, service lines at 6.95, glass of 3 and mesh up to 4. */
 import {
-  BoxGeometry, type BufferGeometry, CanvasTexture, CapsuleGeometry, CatmullRomCurve3, Group, InstancedMesh, type Material, Matrix4, Mesh, PlaneGeometry,
-  RepeatWrapping, SphereGeometry, SRGBColorSpace, TubeGeometry, Vector3,
+  BoxGeometry, CanvasTexture, CatmullRomCurve3, ExtrudeGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, type PerspectiveCamera,
+  PlaneGeometry, RepeatWrapping, Shape, SRGBColorSpace, TubeGeometry, Vector3,
 } from 'three'
-import { INK, lit, plain, see } from './colour.ts'
+import { INK, lit, mix, plain, see } from './colour.ts'
 
 const SERVICE = 6.95
-const TALL = 2.3
+const WIDE = 0.05 // the lines
+/** The board of the title, outside the glass, where matches have theirs. */
+export const BOARD = { wide: 10.5, high: 1.12 }
+/** As close to the court as it can be without hiding any of it from who looks from there. */
+export const boardAt = ({ y, z }: { y: number; z: number }): number => {
+  const k = BOARD.high / (y - BOARD.high)
+  return (10.4 + k * z) / (1 + k)
+}
 
 export interface Court {
   whole: Group
   /** The back wall next to the camera: it would be in the way of the stand, so it rises on the way in. */
   near: Group
+  /** Where the title is. It turns to face the stand. */
+  board: Mesh
   title(text: string): void
+  /** Before each picture: the service lines, seen from a player's height, are thinner than a pixel. */
+  draw(camera: PerspectiveCamera, tall: number): void
 }
 
 export function court(sharp: number): Court {
@@ -31,23 +42,22 @@ export function court(sharp: number): Court {
     mesh.rotation.x = -Math.PI / 2
     return mesh
   }
-  flat(400, 400, lit(INK.ground), -0.03)
+  flat(400, 400, lit(INK.ground), -0.05)
+  flat(14.4, 27, lit(mix(INK.ground, INK.far, 0.6)), -0.035)
   put(whole, new Mesh(new BoxGeometry(10.5, 0.06, 20.5), lit(INK.frame)), 0, -0.032, 0, 'r')
   flat(10, 20, lit(INK.turf), 0.002)
   const paint = lit(INK.line)
-  flat(10, 0.05, paint, 0.008, 0, SERVICE)
-  flat(10, 0.05, paint, 0.008, 0, -SERVICE)
-  flat(0.05, SERVICE * 2, paint, 0.008)
+  const across = [SERVICE, -SERVICE].map((z) => flat(10, WIDE, lit(INK.line, { transparent: true }), 0.008, 0, z))
+  flat(WIDE, (SERVICE + 0.2) * 2, paint, 0.008) // it goes 20 centimetres beyond, as the rules ask
 
-  // The title is painted on the turf, where courts carry their lettering. And like there, it is painted
-  // tall, so that from the stand it looks right.
-  const board = document.createElement('canvas')
-  board.width = 2048
-  board.height = 610
-  const letters = new CanvasTexture(board)
+  const paper = document.createElement('canvas')
+  paper.width = 2048
+  paper.height = Math.round((2048 * BOARD.high) / BOARD.wide)
+  const letters = new CanvasTexture(paper)
   letters.colorSpace = SRGBColorSpace
   letters.anisotropy = sharp
-  flat(9.4, 2.8, lit('#ffffff', { map: letters, transparent: true }), 0.01, 0, 8.47)
+  const shape = new PlaneGeometry(BOARD.wide, BOARD.high).translate(0, BOARD.high / 2, 0)
+  const board = put(whole, new Mesh(shape, plain('#ffffff', { map: letters, fog: false })), 0, 0, 13)
 
   const mesh = document.createElement('canvas')
   mesh.width = mesh.height = 64
@@ -70,24 +80,20 @@ export function court(sharp: number): Court {
   const edge = see(INK.glass, 0.85)
 
   const wall = (parent: Group, w: number, h: number, x: number, y: number, z: number, along: 'x' | 'z', wired = false) => {
-    for (const material of wired ? [wire(w, h, 0.2, 0.62)] : [pane, glare]) {
+    for (const material of wired ? [wire(w, h, 0.1, 0.5)] : [pane, glare]) {
       const sheet = put(parent, new Mesh(new PlaneGeometry(w, h), material), x, y, z)
       if (along === 'z') sheet.rotation.y = Math.PI / 2
       sheet.renderOrder = 2
     }
     if (wired) return
-    // The seams between panes, brighter than the panes: that is what makes glass look like glass.
-    for (let s = -w / 2; s <= w / 2 + 0.01; s += 2) {
-      const seam = put(parent, new Mesh(new BoxGeometry(0.022, h, 0.022), edge), x, y, z)
-      seam.position[along] += s
-    }
+    // The border of a pane is brighter than the pane: that is what makes glass look like glass.
     const rim = new Mesh(new BoxGeometry(along === 'x' ? w : 0.026, 0.026, along === 'x' ? 0.026 : w), edge)
     put(parent, rim, x, y + h / 2, z)
   }
   const post = (parent: Group, x: number, z: number, h: number) =>
-    put(parent, new Mesh(new BoxGeometry(0.09, h, 0.09), steel), x, h / 2, z, 'c')
+    put(parent, new Mesh(new BoxGeometry(0.09, h, 0.09), steel), x, h / 2, z)
   const bar = (parent: Group, x: number, y: number, z: number, w: number, d: number) =>
-    put(parent, new Mesh(new BoxGeometry(w, 0.06, d), steel), x, y, z, 'c')
+    put(parent, new Mesh(new BoxGeometry(w, 0.06, d), steel), x, y, z)
 
   for (const s of [-1, 1]) {
     const back = s > 0 ? near : whole
@@ -100,6 +106,7 @@ export function court(sharp: number): Court {
     for (const e of [-1, 1]) {
       const x = e * 5
       wall(whole, 2, 3, x, 1.5, s * 9, 'z')
+      put(whole, new Mesh(new BoxGeometry(0.022, 3, 0.022), edge), x, 1.5, s * 9.93)
       wall(whole, 2, 2, x, 1, s * 7, 'z')
       wall(whole, 2, 1, x, 3.5, s * 9, 'z', true)
       wall(whole, 2, 1, x, 2.5, s * 7, 'z', true)
@@ -121,27 +128,40 @@ export function court(sharp: number): Court {
   put(whole, new Mesh(sheet, wire(10, 0.9, 0.08, 0.85)), 0, 0, 0).renderOrder = 1
   const tape = new CatmullRomCurve3(Array.from({ length: 9 }, (_, i) => new Vector3(-5 + i * 1.25, top(-5 + i * 1.25), 0)))
   put(whole, new Mesh(new TubeGeometry(tape, 40, 0.035, 8), lit(INK.line)), 0, 0, 0, 'c')
-  put(whole, new Mesh(new BoxGeometry(0.05, 0.86, 0.012), lit(INK.line)), 0, 0.44, 0, 'c')
+  for (const x of [-5, 5]) put(whole, new Mesh(new BoxGeometry(0.1, 1.05, 0.1), steel), x, 0.525, 0, 'c')
 
   return {
     whole,
     near,
+    board,
     title(text) {
-      const pen = board.getContext('2d')!
-      pen.clearRect(0, 0, board.width, board.height)
+      const pen = paper.getContext('2d')!
+      pen.fillStyle = INK.frame
+      pen.fillRect(0, 0, paper.width, paper.height)
       pen.fillStyle = INK.line
       pen.textAlign = 'center'
-      let size = 400
       pen.fontStretch = 'condensed'
-      pen.save()
-      pen.scale(1, TALL)
+      let size = 250
+      let box: TextMetrics
       do {
-        size -= 4
+        size -= 2
         pen.font = `800 ${size}px "Saira Variable", Saira, sans-serif`
-      } while (pen.measureText(text).width > 1990)
-      pen.fillText(text, 1024, (board.height / 2 / TALL) + size * 0.3)
-      pen.restore()
+        box = pen.measureText(text)
+        // The same air over the capitals as under the tails.
+      } while (box.width > paper.width * 0.9 || box.actualBoundingBoxAscent + box.actualBoundingBoxDescent > paper.height * 0.8)
+      const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = box
+      pen.fillText(text, paper.width / 2, (paper.height + up - down) / 2)
       letters.needsUpdate = true
+    },
+    draw(camera, tall) {
+      for (const line of across) {
+        // A line cut in pieces by the screen is worse than a pale one: it is as wide as a pixel, and paler.
+        const [far, high] = [Math.abs(camera.position.z - line.position.z), camera.position.y]
+        const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(far, high)) / tall
+        const thin = Math.max(1, (1.25 * pixel * Math.hypot(far, high)) / high / WIDE)
+        line.scale.y = thin
+        ;(line.material as Material).opacity = thin ** -0.45
+      }
     },
   }
 }
@@ -167,6 +187,19 @@ function streaks(): HTMLCanvasElement {
   return c
 }
 
+function silhouette(): Shape {
+  const s = new Shape()
+  s.moveTo(-0.25, 0)
+  s.lineTo(-0.26, 0.34)
+  s.bezierCurveTo(-0.26, 0.5, -0.13, 0.51, -0.065, 0.55)
+  s.lineTo(-0.06, 0.6)
+  s.absarc(0, 0.7, 0.117, Math.PI * 1.32, Math.PI * 1.68, true)
+  s.lineTo(0.065, 0.55)
+  s.bezierCurveTo(0.13, 0.51, 0.26, 0.5, 0.26, 0.34)
+  s.lineTo(0.25, 0)
+  return s
+}
+
 /** Four stands with people in them. Shapes, not faces. */
 export function stands(): { all: Group; behind: Group } {
   const all = new Group()
@@ -177,7 +210,7 @@ export function stands(): { all: Group; behind: Group } {
   let seed = 7
   const chance = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   // Quieter than anything on the court: this is a crowd, not the subject.
-  const tones = ['#a65a4c', '#b9654f', '#c87558', '#d98b69', '#e6a07c', '#94504a', '#7d4a50']
+  const tones = [0.1, 0.17, 0.24].map((k) => mix(INK.far, INK.frame, k))
   const seats: { x: number; y: number; z: number; tone: string; turn: number; group: Group }[] = []
   for (const [side, length] of [['far', 26], ['near', 26], ['left', 24], ['right', 24]] as const) {
     const group = side === 'near' ? behind : all
@@ -187,41 +220,37 @@ export function stands(): { all: Group; behind: Group } {
     const place = (along: number, away: number) => [along * c - away * s, -along * s - away * c] as const
     for (let r = 0; r < rows; r++) {
       const high = 0.7 + (r + 1) * step.high
-      const box = new Mesh(new BoxGeometry(length, high, step.deep), lit(r % 2 ? INK.far : INK.dusk))
+      const box = new Mesh(new BoxGeometry(length, high, step.deep), plain(mix(INK.far, INK.dusk, r % 2 ? 0.16 : 0.3)))
       const [x, z] = place(0, start + r * step.deep)
       box.position.set(x, high / 2 - 0.03, z)
       box.rotation.y = turn
-      box.castShadow = r === rows - 1
-      box.receiveShadow = true
       group.add(box)
       for (let i = -length / 2 + 0.5; i < length / 2; i += 0.62) {
-        if (chance() < 0.24) continue
+        if (chance() < 0.16) continue
         const [px, pz] = place(i + chance() * 0.16, start + r * step.deep)
         seats.push({ x: px, y: high, z: pz, tone: tones[Math.floor(chance() * tones.length)]!, turn, group })
       }
     }
   }
+  // Shoulders and a head cut out of one sheet: a crowd in the last light is only its outline.
+  const bust = new ExtrudeGeometry(silhouette(), { depth: 0.14, bevelEnabled: false, curveSegments: 7 }).translate(0, 0, -0.07)
   const people = (group: Group) => {
     const here = seats.filter((s) => s.group === group)
-    const make = (shape: BufferGeometry, up: number, tone: (s: (typeof here)[number]) => string) => {
-      const mesh = new InstancedMesh(shape, lit('#ffffff'), here.length)
-      const m = new Matrix4()
-      here.forEach((s, i) => {
-        m.makeRotationY(s.turn).setPosition(s.x, s.y + up, s.z)
-        mesh.setMatrixAt(i, m)
-        mesh.setColorAt(i, plain(tone(s)).color)
-      })
-      group.add(mesh)
-    }
-    make(new CapsuleGeometry(0.19, 0.34, 3, 9).scale(1.1, 1, 0.75), 0.32, (s) => s.tone)
-    make(new SphereGeometry(0.115, 10, 8).scale(0.92, 1.15, 1), 0.82, (s) => ['#b8745a', '#8a5344', '#c98a6b'][Math.abs(Math.round(s.x * 7 + s.y * 3)) % 3]!)
+    const mesh = new InstancedMesh(bust, plain('#ffffff'), here.length)
+    const m = new Matrix4()
+    here.forEach((s, i) => {
+      const size = 0.92 + 0.16 * chance()
+      m.makeRotationY(s.turn + (chance() - 0.5) * 0.5).scale(new Vector3(size, size, size)).setPosition(s.x, s.y - 0.06 * chance(), s.z)
+      mesh.setMatrixAt(i, m)
+      mesh.setColorAt(i, plain(s.tone).color)
+    })
+    group.add(mesh)
   }
   people(all)
   people(behind)
   for (const [x, z] of [[-7.4, -12.6], [7.4, -12.6], [-7.4, 12.6], [7.4, 12.6]] as const) {
     const pole = new Mesh(new BoxGeometry(0.16, 9, 0.16), lit(INK.frame))
     pole.position.set(x, 4.5, z)
-    pole.castShadow = true
     const lamp = new Mesh(new BoxGeometry(1.7, 0.7, 0.14), lit(INK.frame))
     lamp.position.set(x * 0.97, 9, z * 0.98)
     lamp.lookAt(0, 0, 0)

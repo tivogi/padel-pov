@@ -2,36 +2,112 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "match.schema.json",
   "title": "One point of padel, ready to be watched in 3D",
-  "description": "Metres, from the centre of the court at ground level: x to the right, y up, z towards the camera. A place on the floor is [x, z] and a place in the air is [x, y, z]. Every list has one entry per frame. What is not known is null, never a repeated value.",
+  "description": "Metres and seconds, from the centre of the court at ground level: x to the right, y up, z towards the camera. A place on the floor is [x, z] and a place in the air is [x, y, z]. What is not known is null, never a repeated value.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "source", "fps", "frames", "court", "players", "ball", "hits", "bounces"],
+  "required": [
+    "version",
+    "source",
+    "fps",
+    "frames",
+    "court",
+    "camera",
+    "players",
+    "ball",
+    "hits",
+    "bounces",
+    "last_flight"
+  ],
   "properties": {
-    "version": { "const": 1 },
+    "version": {
+      "const": 2
+    },
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "credit", "licence", "url", "first_frame"],
+      "required": [
+        "name",
+        "credit",
+        "licence",
+        "url",
+        "first_frame"
+      ],
       "properties": {
-        "name": { "type": "string" },
-        "credit": { "type": "string" },
-        "licence": { "type": "string" },
-        "url": { "type": "string" },
-        "first_frame": { "type": "integer", "minimum": 0 }
+        "name": {
+          "type": "string"
+        },
+        "credit": {
+          "type": "string"
+        },
+        "licence": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "first_frame": {
+          "type": "integer",
+          "minimum": 0
+        }
       }
     },
-    "fps": { "type": "number", "exclusiveMinimum": 0 },
-    "frames": { "type": "integer", "minimum": 2 },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "frames": {
+      "type": "integer",
+      "minimum": 2
+    },
     "court": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["width", "length", "net", "glass", "fence"],
+      "required": [
+        "width",
+        "length",
+        "net",
+        "glass",
+        "fence"
+      ],
       "properties": {
-        "width": { "const": 10 },
-        "length": { "const": 20 },
-        "net": { "type": "number" },
-        "glass": { "type": "number" },
-        "fence": { "type": "number" }
+        "width": {
+          "const": 10
+        },
+        "length": {
+          "const": 20
+        },
+        "net": {
+          "type": "number"
+        },
+        "glass": {
+          "type": "number"
+        },
+        "fence": {
+          "type": "number"
+        }
+      }
+    },
+    "camera": {
+      "description": "Where the real camera was, enough to look from there again.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "at",
+        "looks_at",
+        "vertical_fov"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/place"
+        },
+        "looks_at": {
+          "$ref": "#/$defs/place"
+        },
+        "vertical_fov": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 120
+        }
       }
     },
     "players": {
@@ -41,26 +117,77 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["side", "feet", "eyes", "joints"],
+        "required": [
+          "side",
+          "height",
+          "hand",
+          "feet",
+          "eyes",
+          "joints"
+        ],
         "properties": {
-          "side": { "enum": ["far", "near"] },
-          "feet": { "type": "array", "items": { "$ref": "#/$defs/pair" } },
-          "eyes": {
-            "description": "Height of the eyes, measured from the head in the image.",
-            "type": "array",
-            "items": { "type": ["number", "null"], "minimum": 0.5, "maximum": 2.4 }
+          "side": {
+            "enum": [
+              "far",
+              "near"
+            ]
           },
-          "joints": {
-            "description": "17 joints in COCO order as [x, y], on the vertical plane through the feet. The depth of an arm is not known.",
+          "height": {
+            "description": "Estimated from the longest looks of the bones.",
+            "type": "number",
+            "minimum": 1.4,
+            "maximum": 2.2
+          },
+          "hand": {
+            "description": "The one that holds the racket, by where the ball was at the hits.",
+            "enum": [
+              "left",
+              "right"
+            ]
+          },
+          "feet": {
+            "description": "One per frame.",
             "type": "array",
             "items": {
               "anyOf": [
-                { "type": "null" },
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/spot"
+                }
+              ]
+            }
+          },
+          "eyes": {
+            "description": "One per frame, estimated from the shoulders and the back.",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/place"
+                }
+              ]
+            }
+          },
+          "joints": {
+            "description": "One per frame: 12 joints in COCO order without the face (shoulders, elbows, wrists, hips, knees, ankles; left first). From the camera of the file they fall where they were seen. Their depth is estimated.",
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
                 {
                   "type": "array",
-                  "minItems": 17,
-                  "maxItems": 17,
-                  "items": { "$ref": "#/$defs/pair" }
+                  "minItems": 12,
+                  "maxItems": 12,
+                  "items": {
+                    "$ref": "#/$defs/place"
+                  }
                 }
               ]
             }
@@ -71,22 +198,37 @@
     "ball": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["path", "seen"],
+      "required": [
+        "every",
+        "path",
+        "seen"
+      ],
       "properties": {
+        "every": {
+          "description": "Places of the ball for each frame.",
+          "type": "integer",
+          "minimum": 1
+        },
         "path": {
           "description": "Always estimated: one camera cannot measure height. It comes from physics.",
           "type": "array",
           "items": {
             "anyOf": [
-              { "type": "null" },
-              { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/place"
+              }
             ]
           }
         },
         "seen": {
-          "description": "Whether the ball was visible in that frame, or only the physics says it was there.",
+          "description": "One per frame: whether the ball was visible, or only the physics says it was there.",
           "type": "array",
-          "items": { "type": "boolean" }
+          "items": {
+            "type": "boolean"
+          }
         }
       }
     },
@@ -95,12 +237,40 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["frame", "player", "stroke", "sure"],
+        "required": [
+          "time",
+          "player",
+          "stroke",
+          "sure",
+          "at"
+        ],
         "properties": {
-          "frame": { "type": "integer", "minimum": 0 },
-          "player": { "type": "integer", "minimum": 0, "maximum": 3 },
-          "stroke": { "enum": ["Serve", "Smash", "Forehand", "Backhand", "Other"] },
-          "sure": { "type": "number", "minimum": 0, "maximum": 1 }
+          "time": {
+            "type": "number",
+            "minimum": 0
+          },
+          "player": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "stroke": {
+            "enum": [
+              "Serve",
+              "Smash",
+              "Forehand",
+              "Backhand",
+              "Other"
+            ]
+          },
+          "sure": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "at": {
+            "$ref": "#/$defs/place"
+          }
         }
       }
     },
@@ -109,21 +279,52 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["time", "surface", "at"],
+        "required": [
+          "time",
+          "surface",
+          "at"
+        ],
         "properties": {
-          "time": { "type": "number", "minimum": 0 },
-          "surface": { "enum": ["floor", "left", "right", "far", "near"] },
-          "at": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } }
+          "time": {
+            "type": "number",
+            "minimum": 0
+          },
+          "surface": {
+            "enum": [
+              "floor",
+              "left",
+              "right",
+              "far",
+              "near"
+            ]
+          },
+          "at": {
+            "$ref": "#/$defs/place"
+          }
         }
       }
+    },
+    "last_flight": {
+      "description": "Whether the ball is followed after the last hit. When false, the point is cut there because the camera did not see enough.",
+      "type": "boolean"
     }
   },
   "$defs": {
-    "pair": {
-      "anyOf": [
-        { "type": "null" },
-        { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number" } }
-      ]
+    "spot": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "place": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
     }
   }
 }

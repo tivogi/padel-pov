@@ -1,0 +1,674 @@
+@import '../../design/tokens.css';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  --face: 'Saira Variable', Saira, system-ui, sans-serif;
+  --side: clamp(1rem, 3vw, 2.75rem);
+  background: var(--dusk);
+  color: var(--frame);
+  font: 500 1.0625rem/1.4 var(--face);
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 3px solid var(--ball);
+  outline-offset: 3px;
+}
+#who:focus {
+  outline: none;
+}
+.languages button {
+  position: relative;
+}
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#court {
+  position: fixed;
+  inset: 0 0 auto;
+  width: 100%;
+  height: var(--court, 60%);
+  display: block;
+}
+#cut {
+  position: fixed;
+  inset: 0;
+  background: var(--frame);
+  opacity: 0;
+  pointer-events: none;
+}
+#cut.blink {
+  animation: blink 0.32s ease-out;
+}
+@keyframes blink {
+  from {
+    opacity: 1;
+  }
+}
+
+/* ---------- top ---------- */
+
+header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: start;
+  justify-content: end;
+  padding: clamp(0.9rem, 2.2vw, 1.75rem) var(--side);
+  pointer-events: none;
+}
+header > * {
+  pointer-events: auto;
+}
+.corner {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+  background: var(--frame);
+  color: var(--line);
+}
+.corner button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.8rem;
+  font-weight: 650;
+}
+.languages {
+  display: flex;
+}
+.pick {
+  min-width: 0;
+}
+.pick select {
+  max-width: 100%;
+  background: var(--frame);
+  border: 0;
+  border-radius: 0;
+  text-overflow: ellipsis;
+}
+.pick select:hover {
+  background: var(--ball);
+  color: var(--frame);
+}
+.languages button {
+  padding: 0 0.55rem;
+}
+.languages [aria-pressed='true'] {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.35em;
+}
+.corner button:hover,
+.corner button:focus-visible {
+  background: var(--ball);
+  color: var(--frame);
+}
+/* ---------- players, from the stand ---------- */
+
+#tags {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--court, 60%);
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  padding: 0;
+  pointer-events: auto;
+}
+.flag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 9px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 0.2rem 0.55rem 0.28rem;
+  background: var(--frame);
+  color: var(--line);
+  font-size: 0.95rem;
+  line-height: 1.2;
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums;
+}
+.flag::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 2px;
+  height: 9px;
+  margin-left: -1px;
+  background: var(--frame);
+}
+.flag b {
+  font-size: 1.05rem;
+  font-weight: 750;
+}
+.flag small {
+  font-size: inherit;
+}
+.under .flag {
+  bottom: auto;
+  top: calc(100% + 9px);
+}
+.under .flag::after {
+  top: auto;
+  bottom: 100%;
+}
+.tag:hover .flag,
+.tag:focus-visible .flag,
+.tag:hover .flag::after,
+.tag:focus-visible .flag::after {
+  background: var(--ball);
+  color: var(--frame);
+}
+.tag:focus-visible {
+  outline-offset: 0;
+}
+.flying #tags,
+[data-view='eyes'] #tags,
+body:not([data-state='ready']) #tags {
+  visibility: hidden;
+}
+
+/* ---------- the desk ---------- */
+
+#desk {
+  --tall: 92px;
+  position: fixed;
+  inset: var(--court, auto) 0 0;
+  z-index: 3;
+  display: grid;
+  align-content: space-evenly;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.55rem 1.5rem;
+  align-items: center;
+  padding: 0.85rem var(--side) max(0.85rem, env(safe-area-inset-bottom));
+  background: var(--frame);
+  color: var(--line);
+}
+#who {
+  font-size: clamp(1.35rem, 2.3vw, 2.1rem);
+  font-weight: 750;
+  font-stretch: 112%;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  min-height: 1.05em;
+  text-wrap: balance;
+}
+#fact {
+  margin-top: 0.2rem;
+  min-height: 1.4em;
+  font-variant-numeric: tabular-nums;
+}
+#fact span + span {
+  margin-left: 0.9em;
+  color: var(--glass);
+}
+.moves {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.moves button,
+.pick select {
+  min-height: 44px;
+  padding: 0 0.8rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.moves button:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.35em;
+}
+.moves button[aria-pressed='true'] {
+  background: var(--ball);
+  color: var(--frame);
+}
+#back {
+  background: var(--line);
+  color: var(--frame);
+  margin-right: 0.5rem;
+}
+[data-view='stand'] #back,
+[data-view='stand'] .eyes {
+  display: none;
+}
+.eyes {
+  display: flex;
+}
+.eyes button {
+  min-width: 44px;
+  padding: 0;
+  font-weight: 750;
+}
+
+.rally {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+#play {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  background: var(--line);
+  color: var(--frame);
+}
+#play:hover {
+  background: var(--ball);
+}
+#play svg {
+  width: 30px;
+  height: 30px;
+  display: block;
+  margin: auto;
+  fill: currentColor;
+}
+.line {
+  position: relative;
+  flex: 1;
+  height: var(--tall);
+  background: var(--turf);
+}
+#zigzag {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.net {
+  stroke: var(--line);
+  stroke-width: 1.5;
+  opacity: 0.7;
+}
+.way {
+  fill: none;
+  stroke: var(--glass);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+#hits {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+#hits span {
+  position: absolute;
+}
+#hits i {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px;
+  border-radius: 50%;
+  background: var(--line);
+}
+#hits em {
+  position: absolute;
+  font-style: normal;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-stretch: 85%;
+  line-height: 1;
+  padding: 0 3px;
+  background: var(--turf);
+  visibility: hidden;
+}
+#hits .far em {
+  bottom: 11px;
+}
+#hits .near em {
+  top: 11px;
+}
+#hits .named em {
+  visibility: visible;
+}
+#hits .now i {
+  background: var(--ball);
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+}
+#time {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+#time::-webkit-slider-runnable-track {
+  height: var(--tall);
+}
+#time::-webkit-slider-thumb {
+  appearance: none;
+  width: 4px;
+  height: var(--tall);
+  background: var(--ball);
+  border: 0;
+  border-radius: 0;
+}
+#time::-moz-range-track {
+  height: var(--tall);
+}
+#time::-moz-range-thumb {
+  width: 4px;
+  height: var(--tall);
+  background: var(--ball);
+  border: 0;
+  border-radius: 0;
+}
+
+/* ---------- when something is missing ---------- */
+
+#notice {
+  position: fixed;
+  left: var(--side);
+  bottom: 1.5rem;
+  z-index: 4;
+  max-width: 44ch;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+#notice:empty {
+  display: none;
+}
+#notice button {
+  min-height: 44px;
+  padding: 0 1rem;
+  background: var(--frame);
+  color: var(--line);
+  font-weight: 650;
+}
+body:not([data-state='ready']) #desk {
+  visibility: hidden;
+}
+[data-state='no3d'] main {
+  position: fixed;
+  inset: 0;
+  background: url('/share.png') center / cover;
+}
+[data-state='no3d'] #notice {
+  inset: auto 0 0;
+  max-width: none;
+  padding: 1.25rem var(--side);
+  background: var(--frame);
+  color: var(--line);
+}
+.noscript {
+  position: fixed;
+  inset: auto 0 0;
+  padding: 1.5rem;
+  background: var(--frame);
+  color: var(--line);
+}
+
+/* ---------- how it works ---------- */
+
+dialog {
+  width: min(44rem, 100% - 1.5rem);
+  max-height: min(86dvh, 54rem);
+  margin: auto;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 0;
+  background: var(--line);
+  color: var(--frame);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: rgb(27 42 58 / 0.72);
+}
+dialog form {
+  position: sticky;
+  top: 0;
+  float: right;
+}
+.close {
+  min-height: 44px;
+  padding: 0 1rem;
+  background: var(--frame);
+  color: var(--line);
+  font-weight: 650;
+}
+dialog :focus-visible {
+  outline-color: var(--turf);
+}
+dialog h2 {
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+  font-weight: 780;
+  font-stretch: 112%;
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  margin: 0 7rem 1rem 0;
+  text-wrap: balance;
+}
+dialog h3 {
+  font-size: 1.2rem;
+  font-weight: 750;
+  margin: 1.75rem 0 0.4rem;
+}
+dialog p,
+dialog dd,
+dialog li {
+  max-width: 62ch;
+}
+dl {
+  margin-top: 1rem;
+}
+dt {
+  font-weight: 750;
+  margin-top: 0.75rem;
+}
+dd {
+  margin: 0;
+}
+.proof {
+  padding: 0;
+  list-style: none;
+}
+.proof li {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 1rem;
+  align-items: baseline;
+  padding: 0.55rem 0;
+}
+.proof b {
+  color: var(--turf);
+  font-size: 1.75rem;
+  font-weight: 780;
+  font-stretch: 88%;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.credit {
+  margin-top: 1.5rem;
+  font-size: 0.95rem;
+}
+dialog a {
+  color: var(--turf);
+}
+
+/* ---------- smaller screens ---------- */
+
+@media (max-width: 1000px) {
+  #desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .moves {
+    flex-wrap: wrap;
+    margin-left: -0.8rem;
+  }
+  #back {
+    margin-left: 0.8rem;
+  }
+}
+@media (max-width: 700px) {
+  body {
+    font-size: 1rem;
+  }
+  header {
+    padding: 0;
+  }
+  .corner {
+    width: 100%;
+  }
+  .pick {
+    flex: 1;
+  }
+  .corner button,
+  .pick select {
+    padding: 0 0.6rem;
+    font-stretch: 88%;
+  }
+  #desk {
+    gap: 0.45rem;
+    padding-block: 0.7rem max(0.7rem, env(safe-area-inset-bottom));
+  }
+  .moves {
+    margin-inline: -0.6rem;
+    gap: 0;
+  }
+  .moves button {
+    padding: 0 0.6rem;
+  }
+  #back {
+    margin-inline: 0.6rem 0.3rem;
+  }
+  .rally {
+    gap: 0.6rem;
+  }
+  .proof li {
+    grid-template-columns: 1fr;
+    gap: 0.2rem;
+  }
+}
+/* Little room over the court: only the number of each player. */
+@media (max-width: 700px), (max-height: 600px) {
+  .flag small {
+    display: none;
+  }
+  .flag b span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .flag {
+    padding: 0.15rem 0.6rem 0.2rem;
+  }
+}
+/* A tall phone: the drawing of the rally takes the room that the court does not need. */
+@media (max-width: 700px) and (min-height: 700px) and (orientation: portrait) {
+  #desk {
+    --tall: clamp(92px, 100dvh - var(--court, 60dvh) - 15.5rem, 240px);
+  }
+  #hits em {
+    font-size: 0.95rem;
+  }
+}
+@media (max-width: 480px) {
+  .pick select {
+    font-stretch: 76%;
+  }
+}
+@media (max-width: 360px) {
+  .corner button,
+  .pick select {
+    padding: 0 0.4rem;
+    font-stretch: 72%;
+  }
+  #desk {
+    --tall: 76px;
+  }
+  #fact {
+    font-size: 0.95rem;
+    font-stretch: 88%;
+  }
+}
+/* A phone on its side: everything in two rows. */
+@media (max-height: 500px) {
+  #desk {
+    grid-template-columns: minmax(0, 1fr) auto;
+    --tall: 44px;
+    gap: 0.3rem 1rem;
+    padding-block: 0.4rem;
+  }
+  .corner button,
+  .pick select,
+  .moves button {
+    padding: 0 0.55rem;
+    font-stretch: 80%;
+  }
+  .eyes button {
+    padding: 0;
+  }
+  #back {
+    padding: 0 0.7rem;
+  }
+  #fact {
+    font-stretch: 88%;
+  }
+  #who,
+  #fact {
+    font-size: 1rem;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .moves {
+    flex-wrap: nowrap;
+  }
+  #play {
+    width: 44px;
+    height: 44px;
+  }
+  #hits em {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cut.blink {
+    animation-timing-function: step-end;
+    animation-duration: 0.12s;
+  }
+}

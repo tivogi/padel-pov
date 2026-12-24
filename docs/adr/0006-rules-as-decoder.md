@@ -17,4 +17,4 @@ The model gives a probability per player and frame. A search over the whole poin
 
 ## Consequences
 
-It removes about half of the false hits without losing real ones. The rules are one page of code, tested without any model, and they also decide who hit.
+It removes more than half of the false hits: precision goes from 0.940 to 0.973 in the men's final. It has a price: 4 real hits of 475 are lost, and 1 of 462 in the women's. The rules are one page of code, tested without any model, and they also decide who hit.

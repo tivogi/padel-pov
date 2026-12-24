@@ -1,6 +1,6 @@
 # 0007. The ball is solved as a linear problem for each sequence of bounces
 
-**Status:** accepted, 2026-12-23. Details [0002](0002-players-first.md).
+**Status:** accepted, 2026-12-23. Details [0002](0002-players-first.md). Now it is only the first step of [0008](0008-whole-point.md).
 
 ## Context
 

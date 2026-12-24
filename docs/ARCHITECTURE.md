@@ -20,8 +20,10 @@ flowchart LR
   camera --> ball
   strokes --> contract{{match.schema.json}}
   ball --> contract
-  tracks --> contract
-  contract --> viewer[3D viewer<br/>stand or player's eyes]
+  tracks --> bodies[Bodies in space<br/>bones keep their length]
+  ball --> bodies
+  bodies --> contract
+  contract --> viewer[3D page<br/>stand or player's eyes]
 ```
 
 Vision runs once, offline. The viewer is a static page that knows nothing about video.
@@ -35,11 +37,22 @@ Vision runs once, offline. The viewer is a static page that knows nothing about 
 | `camera.py`, `broadcast.py` | Finds where the camera is, from marks at known heights | Assume the floor is enough |
 | `signals.py`, `hits.py` | Finds when somebody hits, and who | Know the name of the stroke |
 | `strokes.py` | Names each stroke | Decide if there was one |
-| `arcs.py` | Solves the flight of the ball between two hits | Pretend it was measured |
-| `physics.py` | Simulates balls, only to check `arcs.py` | Share code with it |
+| `arcs.py` | Solves one flight of the ball between two hits | Pretend it was measured |
+| `chain.py` | Joins all the shots of a point and solves them together, starting from `arcs.py` | Accept a gap at a hit |
+| `bodies.py` | Gives depth to the joints of each player | Move a joint away from what the camera saw |
+| `physics.py` | Simulates balls with their own air, bounces and spin, only to check the solvers | Share constants or code with them |
 | `rally.py` | Writes one point as the contract says, and refuses a broken one | Draw |
 | `evaluate.py`, `report.py` | Measures everything and writes the documents | Choose anything |
-| `viewer/` (next stage) | Draws the match and moves the camera | Fix data |
+
+| Part, in `web/src` | Does | Does not |
+|---|---|---|
+| `point.ts` | Reads a point: where everything is at any moment | Draw |
+| `gaze.ts` | Decides where the eyes look, for the whole point, beforehand | Know about the scene |
+| `rally.ts` | The line of time: the zigzag, and which names fit | Touch the page |
+| `court.ts`, `figure.ts`, `ball.ts`, `stage.ts` | The scene, the camera and the flight | Know any rule of padel |
+| `sound.ts` | Hits and bounces, made on the spot, from where they happen | Play before being asked |
+| `copy.ts` | Every word, in Spanish and English | |
+| `main.ts` | Joins them: clock, buttons, keyboard, states | Calculate |
 
 ## Geometry
 
@@ -51,13 +64,17 @@ The floor alone gave a camera 8.3 metres high and 18.5 behind the glass. With ma
 
 **The key test:** a synthetic camera with a known position photographs the known points. The calibration must recover each point within a fixed error, also with noise and with one point badly marked.
 
+## The bodies
+
+Joints are known in the image. Their depth comes from what is true of any body: bones keep their length, feet touch the floor, knees bend forward, nobody jumps from one place to another between frames, and at a hit the racket hand is next to the ball. It is one least squares problem per player and point ([ADR 0009](adr/0009-bodies-from-bones.md)).
+
 ## The eyes of a player
 
-The position comes from the feet. The height of the eyes comes from the head in the image, on the vertical plane where the player stands, limited to human values. The direction is not measured: the viewer looks towards the ball, with a smooth head movement, and the page says so.
+The place comes from the head of that body, never lower than 1.32 metres. The direction is **not** measured, and the page says so. `gaze.ts` knows the whole point in advance, so it can follow the ball like a person and stay comfortable: it ignores small moves, turns at most 120° per second, and looks at the place of the next hit just before it happens.
 
 ## Contract
 
-[`match.schema.json`](../contracts/match.schema.json) has the frame rate, the court, four players with feet, eyes and joints, the path of the ball (always estimated) with a mark for the frames in which it was visible, the hits and the bounces. Missing instants are `null`, never repeated values. [A real point](../contracts/examples/point.json) is included.
+[`match.schema.json`](../contracts/match.schema.json) has the frame rate, the camera, four players with feet, eyes and joints in space, the path of the ball (always estimated), the frames in which the ball was visible, the hits and the bounces. Missing instants are `null`, never repeated values. The four points in [`web/public/points`](../web/public/points) follow it, and `rally.py` refuses to write one that does not.
 
 ## What can go wrong
 
@@ -65,6 +82,8 @@ The position comes from the feet. The height of the eyes comes from the head in 
 |---|---|
 | Two players cross | The track keeps its colour and position; if there is doubt, it is cut and marked |
 | The ball disappears against the glass | The gap is marked and only a short arc is estimated |
+| The video cuts to another camera | The point ends there |
+| The browser has no 3D, or the point does not load | The page says it, with a picture or a button to try again |
 | A bounce at the very end of a shot | It is not proposed: without frames after it, it cannot be told from noise |
 | The published clock is wrong | Repeated frames are found by the movement itself, point by point |
 
@@ -74,15 +93,14 @@ No footage is stored or published: only positions, with the credit of the data. 
 
 ## Tests and measurement
 
-- Cameras and balls that are simulated, so the truth is known.
+- Cameras, bodies and balls that are simulated, so the truth is known.
 - Identity of players, clock and rules, with small hand-made cases.
-- The contract, with a real point and with broken files.
+- The contract, with real points and with broken files.
+- The page in a real browser: enter and leave each pair of eyes, keyboard, seven sizes of screen, two languages, accessibility, less movement, no 3D, broken file.
 - One command that learns from one match and is measured on another: [EVALUATION.md](EVALUATION.md).
 
 ## Known limits
 
-
-- One camera cannot measure height: the ball is an estimate, about 11 cm off in simulation.
-- The direction of the eyes is assumed.
+- One camera cannot measure height. In simulation the ball is 15 cm off, typically, and one time in ten more than half a metre.
+- The direction of the eyes is assumed, and the depth of the limbs is an estimate.
 - Two matches from one tournament and one camera.
-- The main screen still plays an invented point. The real one is ready in `contracts/examples` for the next stage.

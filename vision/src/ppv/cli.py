@@ -14,10 +14,12 @@ def main() -> None:
     commands.add_parser("fetch", help="download the published labels (70 MB) and check them")
     evaluate = commands.add_parser("evaluate", help="measure everything")
     evaluate.add_argument("--open-test", action="store_true", help="also use the men's final")
-    point = commands.add_parser("point", help="write one point of the men's final")
+    point = commands.add_parser("point", help="write one point for the viewer")
+    point.add_argument("--match", choices=("women", "men"), default="women")
     point.add_argument("--list", action="store_true", help="show the points and stop")
     point.add_argument("--number", type=int, default=0, help="which point, in order")
     point.add_argument("--out", default="match.json")
+    commands.add_parser("viewer", help="write the points that the page shows")
     commands.add_parser("report", help="write the documents again from the saved numbers")
     options = parser.parse_args()
 
@@ -39,21 +41,23 @@ def main() -> None:
         from . import report as writing
 
         writing.write_all()
-    elif options.command == "point":
-        from pathlib import Path
-
+    elif options.command == "viewer":
         from . import rally
 
-        match = labels.load("men")
+        for name, quality in rally.write_viewer():
+            print(name, json.dumps(quality), flush=True)
+    elif options.command == "point":
+        from . import rally
+
+        match = labels.load(options.match)
         found = rally.points(match, rally.recall(match.name))
         if options.list:
             for number, hits in enumerate(found):
                 print(f"{number:3} {len(hits):3} hits  {' '.join(h[1] for h in hits)}")
             return
-        document, quality = rally.write(match, "Men's final, Barcelona 2022", found[options.number])
-        text = json.dumps(document, separators=(",", ":"))
-        Path(options.out).write_text(text + "\n", encoding="utf-8", newline="\n")
-        print(json.dumps(quality | {"kilobytes": round(len(text) / 1024)}))
+        document, quality = rally.write(match, rally.TITLES[options.match], found[options.number])
+        rally.save(document, options.out)
+        print(json.dumps(quality))
 
 
 if __name__ == "__main__":

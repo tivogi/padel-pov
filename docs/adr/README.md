@@ -8,4 +8,7 @@
 | [0004](0004-own-video.md) | Only our own video or with written permission | Replaced by 0005 |
 | [0005](0005-open-labels.md) | Start from open labels, publish positions instead of footage | Accepted |
 | [0006](0006-rules-as-decoder.md) | The rules of padel choose the sequence of hits | Accepted |
-| [0007](0007-ball-from-physics.md) | The ball is solved as a linear problem per sequence of bounces | Accepted |
+| [0007](0007-ball-from-physics.md) | The ball is solved as a linear problem per sequence of bounces | First step of 0008 |
+| [0008](0008-whole-point.md) | All the shots of a point are solved together | Accepted |
+| [0009](0009-bodies-from-bones.md) | Bodies get their depth from the length of the bones | Accepted |
+| [0010](0010-plain-scene.md) | The page is plain three.js, without a framework | Accepted |

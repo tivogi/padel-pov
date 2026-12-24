@@ -1,26 +1,33 @@
 """One real point, as a file the viewer can play."""
 
 import json
-from concurrent.futures import ProcessPoolExecutor
-from itertools import pairwise
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
-from . import arcs, broadcast, clock, court
+from . import bodies, broadcast, chain, clock, court, flights
 from .hits import Contact
 from .labels import DATA, STROKES, Match
 
 SCHEMA = Path(__file__).resolve().parents[3] / "contracts" / "match.schema.json"
 CREDIT = "PadelTracker100, Bada-Nerin et al., 2025"
 URL = "https://doi.org/10.5281/zenodo.17020011"
-HEAD = slice(0, 5)  # nose, eyes and ears
-EYES = (0.9, 2.1)
+TITLES = {"women": "Women's final, Barcelona 2022", "men": "Men's final, Barcelona 2022"}
+# Complete points that end in view, chosen by hand among the ones that were rebuilt best.
+VIEWER = SCHEMA.parents[1] / "web" / "public" / "points"
+SHOWN = {
+    "women-1": ("women", 2),
+    "men-1": ("men", 8),
+    "women-2": ("women", 6),
+    "men-2": ("men", 39),
+}
 CENTRE = np.array([court.WIDTH / 2, court.NET])
-LEAD = 12  # frames shown before the first hit
-TAIL = 25  # and after the last one
-SMOOTH = 9
-JOIN = 5  # frames used to bring together two shots that meet at a hit
+AROUND = 8  # frames of a body around a hit
+FINE = 4  # places of the ball for each frame
+# After the last hit nobody says where the ball went, so it is followed while the camera sees it.
+LAST_FLIGHT = (0.5, 1.6)  # seconds
+WELL_SEEN = 6.0  # pixels
 
 
 def remember(name: str, found: list[Contact], calls: np.ndarray, folder: Path = DATA / "cache"):
@@ -42,69 +49,113 @@ def recall(name: str, folder: Path = DATA / "cache") -> list[tuple[Contact, str,
 def points(match: Match, found) -> list[list]:
     """The hits grouped by point of the match."""
     scene = np.cumsum(match.cut)
-    groups: dict[int, list] = {}
+    groups, last = [], None
     for item in found:
-        groups.setdefault(int(scene[item[0].frame]), []).append(item)
-    return list(groups.values())
+        frame = item[0].frame
+        if last is None or scene[last] != scene[frame] or frame - last > 3 * clock.FPS:
+            groups.append([])
+        groups[-1].append(item)
+        last = frame
+    return [g for g in groups if len(g) > 1]
 
 
-def _flight(job):
-    return arcs.solve(*job)
+def near_the_hand(match: Match, camera, hits: list) -> list[chain.Hit]:
+    """Where each hit can be: at one racket from the wrist of whoever hits."""
+    spots = []
+    for contact, stroke, _ in hits:
+        spot = flights.feet_near(match, contact, stroke)
+        first, last = max(0, contact.frame - AROUND), contact.frame + AROUND + 1
+        slot = contact.slot
+        body = bodies.lift(
+            camera, match.pose[first:last, slot], bodies.steady(match.feet[first:last, slot], 9)
+        )
+        here = body.joints[contact.frame - first]
+        ball = match.ball[max(0, contact.frame - 1) : contact.frame + 2]
+        ball = ball[~np.isnan(ball).any(1)]
+        if spot.feet is not None and len(ball) and not np.isnan(here).any():
+            # The place on the line of sight of the ball that is closest to a racket from a wrist.
+            ray = camera.rays(ball[len(ball) // 2])[0]
+            reach = []
+            for wrist in here[[bodies.L_WRI, bodies.R_WRI]]:
+                along = (wrist - camera.position) @ ray
+                gap = np.linalg.norm(camera.position + along * ray - wrist)
+                reach.append((abs(gap - min(gap, bodies.GRIP)), along))
+            missing, along = min(reach)
+            place = camera.position + along * ray
+            if missing < 0.4 and place[2] > 0.05:
+                spot = replace(
+                    spot, feet=place[:2], height=float(place[2]), spread=0.25, reach=0.35
+                )
+        spots.append(spot)
+    return spots
+
+
+def follow(match: Match, camera, hits: list) -> tuple[chain.Solution, bool]:
+    """The ball through the whole point, and whether the flight after the last hit is there too."""
+    first, last = hits[0][0].frame, hits[-1][0].frame
+    spots = near_the_hand(match, camera, hits)
+    scene = np.cumsum(match.cut)
+    shortest, longest = (round(s * clock.FPS) for s in LAST_FLIGHT)
+    stop = min(last + longest, int(np.flatnonzero(scene == scene[last])[-1]))
+    frames = np.arange(first, stop + 1)
+    times, pixels = frames / clock.FPS, match.ball[first : stop + 1]
+    whole = chain.solve(camera, times[: last - first + 1], pixels[: last - first + 1], spots)
+    if whole is None:
+        raise ValueError("the ball was not seen enough to follow it")
+    # The longest last flight that agrees with what was seen.
+    for extra in range(stop - last, shortest - 1, -4):
+        cut = last - first + extra + 1
+        seen = ~np.isnan(pixels[last - first : cut]).any(1)
+        if seen.mean() < 0.6 or not seen[-1]:
+            continue
+        away = chain.Hit((last + extra) / clock.FPS, 1 - spots[-1].side, spread=3.0)
+        longer = chain.solve(camera, times[:cut], pixels[:cut], [*spots, away])
+        if longer is not None and longer.error[-1] < WELL_SEEN:
+            return longer, True
+    return whole, False
 
 
 def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
     """The point as the contract says, and how well it was rebuilt."""
     camera = broadcast.match_camera(match.flat)
-    first_hit, last_hit = hits[0][0].frame, hits[-1][0].frame
+    ball, after = follow(match, camera, hits)
+    start = max(0, int(np.floor(ball.hits[0] * clock.FPS)))
+    stop = int(np.ceil(ball.hits[-1] * clock.FPS)) + 1
+    # The next picture can already be another camera: never past the last one of this.
     scene = np.cumsum(match.cut)
-    same = np.flatnonzero(scene == scene[first_hit])
-    start, stop = max(same[0], first_hit - LEAD), min(same[-1], last_hit + TAIL) + 1
+    stop = min(stop, int(np.flatnonzero(scene == scene[start + 1])[-1]) + 1)
     count = stop - start
+    zero = start / clock.FPS
+    contacts = ball.contacts[: len(hits)]
+    moments = ball.hits[: len(hits)]
 
-    players = []
-    feet = np.stack([_smooth(match.feet[start:stop, s]) for s in range(4)], 1)
+    players, kept = [], []
     for slot in range(4):
-        joints, eyes = _body(camera, match.pose[start:stop, slot], feet[:, slot])
+        mine = [
+            (int(np.clip(round(t * clock.FPS) - start, 0, count - 1)), place)
+            for t, place, (c, *_) in zip(moments, contacts, hits, strict=True)
+            if c.slot == slot
+        ]
+        feet = bodies.steady(match.feet[start:stop, slot], 9)
+        body = bodies.lift(camera, match.pose[start:stop, slot], feet, mine)
+        kept.append(body)
         players.append(
             {
                 "side": "far" if slot < 2 else "near",
-                "feet": _plain(feet[:, slot] - CENTRE),
-                "eyes": [None if np.isnan(e) else round(float(e), 2) for e in eyes],
-                "joints": [
-                    None if np.isnan(j).all() else _plain(j - [CENTRE[0], 0]) for j in joints
-                ],
+                "height": round(body.height, 2),
+                "hand": bodies.NAMES[body.hand].split()[0],
+                "feet": _plain(feet - CENTRE),
+                "eyes": _plain(_up(body.eyes)),
+                "joints": [None if np.isnan(j).any() else _plain(_up(j)) for j in body.joints],
             }
         )
 
-    pairs = list(pairwise([h[0] for h in hits]))
-    jobs = []
-    for a, b in pairs:
-        times = np.arange(b.frame - a.frame + 1) / clock.FPS
-        spots = [np.r_[feet[c.frame - start, c.slot], arcs.HIT_HEIGHT] for c in (a, b)]
-        jobs.append((camera, times, match.ball[a.frame : b.frame + 1], times[-1], *spots))
-    with ProcessPoolExecutor(4) as pool:
-        flights = list(pool.map(_flight, jobs))
-
-    path = np.full((count, 3), np.nan)
-    bounces, errors = [], []
-    for (a, b), flight in zip(pairs, flights, strict=True):
-        if flight is None:
-            continue
-        errors.append(flight.error)
-        frames = np.arange(a.frame, b.frame + 1)
-        path[frames[:-1] - start] = flight.at((frames[:-1] - a.frame) / clock.FPS)
-        for bounce in flight.bounces:
-            bounces.append(
-                {
-                    "time": round((a.frame - start) / clock.FPS + bounce.time, 3),
-                    "surface": bounce.surface,
-                    "at": _plain(_up(flight.at(bounce.time)[None]))[0],
-                }
-            )
-    _join(path, pairs, flights, start)
+    clocked = np.arange((count - 1) * FINE + 1) / (clock.FPS * FINE) + zero
+    path = ball.at(np.clip(clocked, ball.hits[0], ball.hits[-1]))
+    path[clocked > ball.hits[-1] + 0.5 / clock.FPS] = np.nan
     seen = ~np.isnan(match.ball[start:stop]).any(1)
     document = {
-        "version": 1,
+        "version": 2,
         "source": {
             "name": title,
             "credit": CREDIT,
@@ -121,49 +172,74 @@ def write(match: Match, title: str, hits: list) -> tuple[dict, dict]:
             "glass": court.GLASS,
             "fence": court.FENCE,
         },
+        "camera": _seat(camera),
         "players": players,
-        "ball": {"path": _plain(_up(path)), "seen": [bool(s) for s in seen]},
+        "ball": {"every": FINE, "path": _plain(_up(path), 3), "seen": [bool(s) for s in seen]},
         "hits": [
-            {"frame": int(c.frame - start), "player": c.slot, "stroke": stroke, "sure": sure}
-            for c, stroke, sure in hits
+            {
+                "time": round(float(t - zero), 3),
+                "player": c.slot,
+                "stroke": stroke,
+                "sure": sure,
+                "at": _plain(_up(place[None]))[0],
+            }
+            for t, place, (c, stroke, sure) in zip(moments, contacts, hits, strict=True)
         ],
-        "bounces": bounces,
+        "bounces": [
+            {
+                "time": round(b.time - zero, 3),
+                "surface": b.surface,
+                "at": _plain(_up(ball.at([b.time])))[0],
+            }
+            for b in ball.bounces()
+        ],
+        "last_flight": after,
     }
     check(document)
+    reach = [
+        float(np.linalg.norm(kept[c.slot].joints[f, kept[c.slot].hand] - place))
+        for t, place, (c, *_) in zip(moments, contacts, hits, strict=True)
+        if 0 <= (f := round(t * clock.FPS) - start) < count
+    ]
     quality = {
         "hits": len(hits),
         "seconds": round(count / clock.FPS, 1),
-        "shots_rebuilt": f"{len(errors)} of {len(pairs)}",
-        "error_px": round(float(np.median(errors)), 1) if errors else None,
-        "worst_px": round(float(np.max(errors)), 1) if errors else None,
+        "error_px": round(float(np.median(ball.error)), 1),
+        "worst_px": round(float(np.max(ball.error)), 1),
+        "wrist_to_ball_m": [round(r, 2) for r in reach],
+        "players_seen": round(float(np.mean([~np.isnan(b.eyes).any(1) for b in kept])), 3),
+        "ball_seen": round(float(seen.mean()), 2),
+        "last_flight": after,
     }
     return document, quality
 
 
-def _join(path, pairs, flights, start) -> None:
-    """Each shot is solved alone, so two of them end and begin a few centimetres apart.
+def save(document: dict, path) -> None:
+    text = json.dumps(document, separators=(",", ":"))
+    Path(path).write_text(text + "\n", encoding="utf-8", newline="\n")
 
-    The hit goes halfway and the difference fades in a few frames, never past a bounce.
-    """
-    for i, (a, b) in enumerate(pairs):
-        if flights[i] is None:
-            continue
-        here = b.frame - start
-        ends = flights[i].path[-1]
-        after = flights[i + 1] if i + 1 < len(flights) else None
-        meet = ends if after is None else (ends + after.path[0]) / 2
-        times = [t.time * clock.FPS for t in flights[i].bounces]
-        room = min(JOIN, int(b.frame - a.frame - (times[-1] if times else 0)) - 1)
-        for k in range(1, room + 1):
-            path[here - k] += (meet - ends) * (1 - k / (room + 1))
-        path[here] = meet
-        if after is None:
-            continue
-        times = [t.time * clock.FPS for t in after.bounces]
-        room = min(JOIN, int(times[0]) - 1 if times else JOIN)
-        for k in range(1, room + 1):
-            if here + k < len(path):
-                path[here + k] += (meet - after.path[0]) * (1 - k / (room + 1))
+
+def write_viewer():
+    from . import labels
+
+    VIEWER.mkdir(parents=True, exist_ok=True)
+    matches = {name: labels.load(name) for name in TITLES}
+    for name, (which, number) in SHOWN.items():
+        match = matches[which]
+        document, quality = write(match, TITLES[which], points(match, recall(match.name))[number])
+        save(document, VIEWER / f"{name}.json")
+        yield name, quality
+
+
+def _seat(camera) -> dict:
+    """Where the real camera was and what it saw, enough to look from there again."""
+    ahead = camera.rays([camera.centre])
+    floor = camera.position + ahead[0] * (-camera.position[2] / ahead[0, 2])
+    return {
+        "at": _plain(_up(camera.position[None]))[0],
+        "looks_at": _plain(_up(floor[None]))[0],
+        "vertical_fov": round(float(np.degrees(2 * np.arctan(camera.centre[1] / camera.focal))), 2),
+    }
 
 
 def check(document: dict) -> None:
@@ -173,44 +249,14 @@ def check(document: dict) -> None:
     schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
     Draft202012Validator(schema).validate(document)
     count = document["frames"]
-    lists = [document["ball"]["path"], document["ball"]["seen"]]
+    lists = [document["ball"]["seen"]]
     lists += [p[k] for p in document["players"] for k in ("feet", "eyes", "joints")]
     if any(len(values) != count for values in lists):
         raise ValueError("every list needs one entry per frame")
-    if any(h["frame"] >= count for h in document["hits"]):
+    if len(document["ball"]["path"]) != (count - 1) * document["ball"]["every"] + 1:
+        raise ValueError("the ball needs the same number of places for every frame")
+    if any(h["time"] > count / document["fps"] for h in document["hits"]):
         raise ValueError("a hit falls outside the point")
-
-
-def _body(camera, pose, feet) -> tuple[np.ndarray, np.ndarray]:
-    """Joints on the vertical plane through the feet that faces the camera."""
-    joints = np.full((len(pose), 17, 2), np.nan)
-    for frame, (body, place) in enumerate(zip(pose, feet, strict=True)):
-        if np.isnan(place).any():
-            continue
-        joints[frame] = camera.on_plane(body, axis=1, value=float(place[1]))[:, [0, 2]]
-    for joint in range(17):
-        joints[:, joint] = _smooth(joints[:, joint], 5)
-    joints[..., 1] = np.clip(joints[..., 1], 0, 3.2)
-    head = joints[:, HEAD, 1]
-    known = ~np.isnan(head).all(1)
-    eyes = np.full((len(pose), 1), np.nan)
-    eyes[known, 0] = np.nanmean(head[known], axis=1)
-    eyes = _smooth(eyes, 25)[:, 0].clip(*EYES)
-    return joints, eyes
-
-
-def _smooth(track: np.ndarray, window: int = SMOOTH) -> np.ndarray:
-    """Takes the tremble out of each stretch without inventing what is missing."""
-    from scipy.signal import savgol_filter
-
-    out = track.copy()
-    known = ~np.isnan(track).any(1)
-    edges = np.flatnonzero(np.diff(np.r_[False, known, False].astype(int)))
-    for a, b in zip(edges[::2], edges[1::2], strict=True):
-        size = min(window, b - a if (b - a) % 2 else b - a - 1)
-        if size > 3:
-            out[a:b] = savgol_filter(track[a:b], size, 2, axis=0)
-    return out
 
 
 def _up(rows: np.ndarray) -> np.ndarray:
@@ -218,5 +264,5 @@ def _up(rows: np.ndarray) -> np.ndarray:
     return np.stack([rows[:, 0] - CENTRE[0], rows[:, 2], rows[:, 1] - CENTRE[1]], 1)
 
 
-def _plain(rows: np.ndarray) -> list:
-    return [None if np.isnan(r).any() else [round(float(v), 2) for v in r] for r in rows]
+def _plain(rows: np.ndarray, digits: int = 2) -> list:
+    return [None if np.isnan(r).any() else [round(float(v), digits) for v in r] for r in rows]

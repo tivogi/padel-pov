@@ -1,6 +1,7 @@
 import copy
 import itertools
 import json
+import math
 
 import pytest
 
@@ -20,9 +21,11 @@ def test_the_example_follows_the_contract():
         lambda d: d["players"].pop(),
         lambda d: d["ball"]["path"].pop(),
         lambda d: d["hits"][0].update(stroke="Volley"),
-        lambda d: d["hits"][0].update(frame=99999),
+        lambda d: d["hits"][0].update(time=9999),
         lambda d: d.pop("source"),
         lambda d: d["players"][0]["feet"].__setitem__(0, [1]),
+        lambda d: d["players"][0]["joints"].pop(),
+        lambda d: d["camera"].update(vertical_fov=0),
     ],
 )
 def test_a_broken_file_is_refused(damage):
@@ -32,12 +35,22 @@ def test_a_broken_file_is_refused(damage):
         rally.check(broken)
 
 
+def ball_between(a, b):
+    rate = POINT["fps"] * POINT["ball"]["every"]
+    return POINT["ball"]["path"][round(a * rate) : round(b * rate) + 1]
+
+
 def test_the_ball_crosses_the_net_between_hits():
-    path, hits = POINT["ball"]["path"], POINT["hits"]
-    for a, b in itertools.pairwise(hits):
-        assert path[a["frame"]][2] * path[b["frame"]][2] < 0
-        crossing = [p for p in path[a["frame"] : b["frame"]] if abs(p[2]) < 0.6]
-        assert all(p[1] > 0.85 for p in crossing)
+    for a, b in itertools.pairwise(POINT["hits"]):
+        assert a["at"][2] * b["at"][2] < 0
+        crossing = [p for p in ball_between(a["time"], b["time"]) if p and abs(p[2]) < 0.3]
+        assert crossing and all(p[1] > 0.85 for p in crossing)
+
+
+def test_the_ball_is_where_the_hits_say():
+    for hit in POINT["hits"]:
+        near = [p for p in ball_between(hit["time"], hit["time"]) if p]
+        assert near and math.dist(near[0], hit["at"]) < 0.4
 
 
 def test_the_ball_never_goes_through_the_floor():
@@ -52,11 +65,13 @@ def test_the_report_says_what_was_measured():
 
 def test_the_readme_quotes_the_measured_numbers():
     readme = (report.DOCS.parent / "README.md").read_text(encoding="utf-8")
-    men = NUMBERS["men"]
+    men, ball = NUMBERS["men"], NUMBERS["ball"]
     for number in (
         f"{men['hits']['f1']:.3f}",
         f"{men['strokes']['auc_four']:.3f}",
-        f"{men['simple_rule']['f1']:.3f}",
-        f"{NUMBERS['ball']['simulated']['error_m'] * 100:.0f} cm",
+        f"{men['simple_rule_and_rules']['f1']:.3f}",
+        f"{men['found_and_named']:.3f}",
+        f"{ball['simulated']['error_m']['chain']['median'] * 100:.0f} cm",
+        f"{ball['simulated']['error_m']['chain_blind']['median'] * 100:.0f} cm",
     ):
-        assert number in readme
+        assert number in readme, number

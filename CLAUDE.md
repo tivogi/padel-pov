@@ -25,19 +25,24 @@ uv run ppv fetch                    # labels, 70 MB, once
 uv run ppv evaluate                 # women's final only, for working
 uv run ppv evaluate --open-test     # the report, about three minutes
 uv run ppv point --list             # points of the men's final
-uv run ppv point --number 27 --out ../contracts/examples/point.json
+uv run ppv viewer                   # the points of the page, about 90 seconds
 ```
 
 The men's final is the closed test and it is already open: never tune anything with it. `ppv` runs six processes: one command at a time.
 
 ```
-npx esbuild design/key-screen.src.js --bundle --minify --format=iife --outfile=design/key-screen.js
+cd web
+npm ci
+npm run dev
+npm test                            # pure functions
+npm run build                       # types and page; SITE=https://… for the share picture
+npm run e2e                         # real browser; CHROMIUM=path if Playwright has none
+npm run pictures                    # the pictures of the README and the share picture
+uv run tools/figure.py              # models the body again
 ```
-
-It needs `three` 0.188 installed.
 
 ## Done means
 
-Tests, lint and types pass; the replay was compared with the video side by side; it holds 60 frames per second on a normal computer.
+Tests, lint and types pass; the page passes `npm run e2e` in both languages; it holds 60 frames per second on a normal computer.
 
 `.claude/skills` holds guidance copied from ECC (see `.claude/THIRD_PARTY.md`). These rules win if they disagree.

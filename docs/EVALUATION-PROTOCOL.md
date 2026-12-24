@@ -4,7 +4,7 @@ Written and committed before opening the test. The commit history shows the orde
 
 ## Data
 
-[PadelTracker100](https://doi.org/10.5281/zenodo.17020011) (CC BY 4.0): two finals of the 2022 World Padel Tour in Barcelona, with bodies, ball, positions on the court and hits marked by people. No video is used or stored.
+[PadelTracker100](https://doi.org/10.5281/zenodo.17020011) (CC BY 4.0): two finals of the 2022 World Padel Tour in Barcelona, with bodies, ball, positions on the court and hits. The bodies and the ball were found by models (YOLOv8 and ViTPose-L) and then reviewed by people; an earlier version of this line said that people had marked them. No video is used or stored.
 
 - **Women's final:** for learning and for every decision.
 - **Men's final:** the closed test. Other players, other style, another match. It is opened once, with `ppv evaluate --open-test`.

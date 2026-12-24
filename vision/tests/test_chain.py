@@ -57,7 +57,7 @@ def test_it_goes_over_the_net_and_bounces_on_the_floor(solved):
 
 
 def test_it_does_not_need_to_know_where_the_players_are():
-    times, pixels, hits, truth, spots, _ = film(4)
+    times, pixels, hits, _, spots, _ = film(4)
     blind = chain.solve(VIEW, times, pixels, [replace(h, feet=None) for h in hits])
     assert np.median(np.linalg.norm(blind.contacts - spots, axis=1)) < 0.6
 

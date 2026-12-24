@@ -1,67 +1,90 @@
 # Padel POV
 
-A real padel point, seen by a single camera, becomes a 3D court. Touch a player and live the point from their eyes.
+A real padel point, filmed by one camera, rebuilt in 3D. Press a player and live it through their eyes.
 
-![A real point from above and from the side: the ball flies over the net and bounces on the glass](docs/img/point.svg)
+![From the eyes of player 2: a backhand has just crossed the net and flies towards their partner](docs/img/eyes.png)
 
-That is a point of the men's final of Barcelona 2022, with 7 hits. Nobody measured the height of the ball: it comes from physics.
+The same point, as the camera saw it:
+
+![The court from the stand, with four stick figures, the ball and the line of the rally underneath](docs/img/stand.png)
+
+The page has four points of two professional finals. It uses no footage: the bodies, the court and the path of the ball are drawn from positions.
 
 ## How good is it
 
 Everything was learned from the women's final and measured on the **men's final**, with other players, after [committing the rules of the test](docs/EVALUATION-PROTOCOL.md).
 
+**The input is not raw video.** It is the open labels of PadelTracker100: joints and ball in the image, found by models and reviewed by people. From there to the 3D point, everything is done here.
+
 | | Result | To compare |
 |---|---|---|
-| Finding each hit | **F1 0.974** | 0.858 with a simple rule |
+| Finding each hit | **F1 0.974** | 0.906 for a simple rule that also knows padel |
 | Telling serve, smash, forehand and backhand apart | **ROC-AUC 0.966** | 0.5 by chance |
-| Placing the ball in space, simulated shots | **11 cm** of typical error | one camera, 37 metres away |
+| Finding a hit and naming it right, both at once | F1 0.814 | |
+| Placing the ball in space, in simulated points | **15 cm** of typical error | 30 cm solving each shot alone |
+| The same, without telling it where the players stand | 21 cm | 68 cm solving each shot alone |
 
-The full report, with what fails, is in [docs/EVALUATION.md](docs/EVALUATION.md).
+The camera is 28 metres from the centre of the court. In real points nobody knows the true height of the ball, so that error can only be measured in simulation. [The report](docs/EVALUATION.md) says what else was checked and what fails.
 
 ## What is hard about it
 
-- **One camera cannot see height.** Between two hits the ball can only fall as gravity and air allow. For each sequence of bounces that the rules permit, the flight comes from a linear system, and the one that explains the pixels wins.
-- **The rules know more than the model.** After a hit, the ball must cross the net. Adding that to the search removed half of the false hits.
-- **The data was lying about time.** The labels say 30 frames per second. The ball said otherwise: one frame in six is a copy of the previous one. Without removing them, no speed makes sense.
-- **Matches have owners.** No footage is used on the page or stored here, only [open labels](docs/adr/0005-open-labels.md) and positions.
+- **One camera cannot see height.** Each frame gives a line of sight, not a place. Between two hits the ball can only fall as gravity and air allow, so the whole point is solved as one chain: every shot leaves from where the last one arrived, goes over the net and bounces where the rules let it.
+- **The rules know more than the model.** After a hit, the ball has to cross the net. A search over the whole point uses that, and more than half of the false hits disappear. It costs 4 real ones.
+- **The data was lying about time.** The labels say 30 frames per second. The ball said otherwise: one frame in six is a copy of the one before. With the copies inside, no speed makes sense.
+- **A body from flat points.** Bones keep their length, feet touch the floor, knees bend one way. That is enough to stand each player up in 3D.
+- **Seeing through someone's eyes without getting dizzy.** The head follows the ball like a person: it ignores small moves, never turns faster than 120° per second, and looks at the place of the hit before the ball gets there.
 
 ## How it works
 
 ```mermaid
 flowchart LR
-  A[Open labels] --> B[Clock, identity, camera]
-  B --> C[Hits, chosen with the rules]
+  A[Open labels] --> B[Real clock,<br/>four players, camera]
+  B --> C[Hits, chosen<br/>with the rules]
   C --> D[Stroke names]
   C --> E[Ball in space]
-  D --> F{{match.json}}
+  B --> H[Bodies in space]
+  E --> H
+  D --> F{{match.schema.json}}
   E --> F
-  F --> G[3D viewer]
+  H --> F
+  F --> G[3D page]
 ```
 
-Details in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), visual decisions in [docs/DESIGN.md](docs/DESIGN.md), and the reasons in [docs/adr](docs/adr/README.md).
+Python measures and writes a file. The page reads that file and nothing else. Details in [the architecture](docs/ARCHITECTURE.md), [the design](docs/DESIGN.md) and [the decisions](docs/adr/README.md).
 
 ## Run it
+
+The page, with the four points already in the repo:
+
+```
+cd web
+npm ci
+npm run dev
+```
+
+The numbers and the points, from the labels (70 MB, downloaded and checked the first time):
 
 ```
 cd vision
 uv sync --group model
 uv run pytest
 uv run ppv evaluate --open-test
-uv run ppv point --number 27 --out match.json
+uv run ppv viewer
 ```
 
-The first command that needs the labels downloads them (70 MB) and checks them.
+## Limits
 
-## The screen
+- Two matches, one tournament, one camera, professional players. A friendly match filmed with a phone is another problem.
+- Detection from raw video is not here, and its quality is not claimed.
+- The height of the ball and the depth of the bodies are estimates. Nobody recorded where the players looked: the page assumes they watch the ball.
+- Spin is a small correction in the solver, not a measure.
 
-![The court from the stand, with each player framed and the distance to the net](docs/img/stand.png)
+## Others who worked on this
 
-![The same point from the eyes of a player](docs/img/pov.png)
-
-The design is finished and runs in the browser: open `design/key-screen.html`. It still plays an invented point; playing the real one is the next stage.
+[Decorte and others](https://openaccess.thecvf.com/content/CVPR2024W/CVsports/html/Decorte_Multi-Modal_Hit_Detection_and_Positional_Analysis_in_Padel_Competitions_CVPRW_2024_paper.html) (2024) find padel hits from the sound of the match. [TT3D](https://arxiv.org/abs/2504.10035) (2025) chooses the bounce that best explains the image in table tennis, and [MonoTrack](https://arxiv.org/abs/2204.01899) (2022) solves each badminton shot with physics. Here the shots of a point are solved together, with glass walls in play, and the result can be entered. The numbers of those papers come from other data and cannot be compared with these.
 
 ## Credits
 
-Data: [PadelTracker100](https://doi.org/10.5281/zenodo.17020011), by Bada-Nerin and others (CC BY 4.0), described in [Data in Brief](https://doi.org/10.1016/j.dib.2026.112546). The point in `contracts/examples` is derived from it: identities, hits, strokes and the path of the ball were added, and repeated frames removed. 3D: [three.js](https://github.com/mrdoob/three.js) (MIT). Type: Saira (OFL). Court measurements: [International Padel Federation rules](https://www.padelfip.com/wp-content/uploads/2025/12/FIP_Rules-of-Padel.pdf).
+Data: [PadelTracker100](https://doi.org/10.5281/zenodo.17020011), by Bada-Nerin and others (CC BY 4.0), described in [Data in Brief](https://doi.org/10.1016/j.dib.2026.112546). The points in `web/public/points` are derived from it: identities, hits, strokes, bodies in space and the path of the ball were added, and repeated frames removed. Body proportions: Drillis and Contini (1966). 3D: [three.js](https://github.com/mrdoob/three.js) (MIT). Type: Saira (OFL). Court: [rules of the International Padel Federation](https://www.padelfip.com/wp-content/uploads/2025/12/FIP_Rules-of-Padel.pdf).
 
 Built with [Claude Code](https://claude.com/claude-code). The prompts for each stage are in [prompts](prompts/README.md).

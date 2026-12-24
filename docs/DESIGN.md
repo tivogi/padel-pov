@@ -27,27 +27,30 @@ One movement. Touch a player and time stops while the camera leaves the stand, c
 
 ## Layout
 
-The title is **on the ground**, painted like the advertising of a real court, so it moves with the camera. Each player carries the corner marks of a detector and the distance to the net: that explains the computer vision without a paragraph.
+The first thing on screen is **what the camera saw**: the real place of the camera, and four flat figures of dots and lines. That explains the computer vision without a paragraph. The title is painted on the turf, stretched like the advertising of a real court so it reads well from the stand.
 
-From inside, the interface shrinks to one dark band with three things: whose eyes, the speed of the ball, and the way back.
+Everything else lives in one dark desk under the court: what is happening, who is looking, and the line of time. That line is the drawing of the rally itself, a zigzag that crosses the net with the name of each stroke. Nothing covers the court except a small box with the point, the explanation and the language.
 
 ## Motion
 
 | What moves | Why | How |
 |---|---|---|
-| Camera flight | It is the whole idea | 1.7 s, slow at both ends, with time stopped |
-| Head | Follows the ball as a person would | Limited turn, never looks straight up |
-| Slow motion | Lets you look around | On request |
+| Camera flight | It is the whole idea: dots gain depth and become people | 1.8 s, slow at both ends, with time stopped |
+| Head | Follows the ball as a person would | Ignores small moves, at most 120° per second |
+| Ring on the floor or the glass | Shows where the ball touched | Grows and fades where it happened |
+| Your own hit | You feel it is yours | Time holds for 70 milliseconds |
 
-It needs no animation library: the flight is a function of time next to the render loop. The drawing library is `three` 0.188 (MIT).
+It needs no animation library: the flight is a function of time next to the render loop.
 
-**Reduced motion:** a direct change instead of the flight.
+**Less movement:** the point starts still, a short blink replaces the flight, and the eyes keep one direction.
 
-Measured on a Radeon RX 580 at 1440 by 900: 60 frames per second from the eyes and 58 on average from the stand, including the first slow frame while loading.
+**Sound** is off until someone asks for it. Hits and bounces are made on the spot and come from where they happen.
+
+Measured on a Radeon RX 580 at 1440 by 900: 60 frames per second. A slower card gets fewer pixels, not fewer frames.
 
 ## States
 
-Stand, flight, player's eyes, slow motion, end of the point, track lost (the figure fades and says so), estimated ball (dashed trail), no 3D support (a video with the same content), loading.
+Loading, stand, flight, eyes, slow motion, end of the point, player lost for a moment (the desk says so), point that did not load (with a button to try again), no 3D (a picture and the reason), no JavaScript.
 
 ## References
 
@@ -62,4 +65,4 @@ Stand, flight, player's eyes, slow motion, end of the point, track lost (the fig
 
 A glass panel over the scene, a heat map as the main view, neon trails, realistic faces, or controls that hide the court.
 
-Open `design/key-screen.html` to see it move. `?p=0` to `?p=3` enter a player, `?t=` chooses the second, `?still` freezes it, `?l=en` switches language.
+`design/key-screen.html` is the first sketch, with an invented point. The page is in `web/`: `?point=men-1` chooses the point, `?eyes=2` enters a player, `?t=` goes to a second and `?l=en` switches language.

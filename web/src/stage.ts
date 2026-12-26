@@ -1,16 +1,17 @@
 /** The scene, the light, and the one movement of this page: from the stand to somebody's eyes. */
 import {
-  BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene,
+  BackSide, Color, DirectionalLight, Fog, HemisphereLight, Mesh, NoToneMapping, PCFShadowMap, PerspectiveCamera, RingGeometry, Scene,
   ShaderMaterial, SphereGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { Ball } from './ball.ts'
-import { HAZE, INK, PAIR } from './colour.ts'
+import { HAZE, INK, PAIR, see } from './colour.ts'
 import { BOARD, boardAt, type Court, court, stands } from './court.ts'
 import { type Aim, type Cloth, Figure, type Look } from './figure.ts'
 import { clamp, type Gaze, gaze, look } from './gaze.ts'
-import { JOINTS, type Point, type Vec } from './point.ts'
+import { JOINTS, L_ANK, type Point, R_ANK, type Vec } from './point.ts'
 
 export const FLIGHT = 1.8 // seconds
+export const WIPE = 0.35 // seconds that the board takes to say who won
 const LOOKS: Look[] = [
   { skin: '#d59a75', shirt: PAIR.far.fill, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#3a2420', head: 'hair long', racket: '#d96f5b' },
   { skin: '#a5694c', shirt: PAIR.far.fill, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#f5f7f2', head: 'cap', racket: INK.glass },
@@ -124,6 +125,11 @@ export class Stage {
   private flown = 1
   private flesh = 0
   private time = 0
+  /** Around the feet of who serves, and of the two that win. */
+  private readonly rings = [0, 1].map(() => new Mesh(new RingGeometry(0.86, 1, 56), see(INK.ball, 1)))
+  private still = false
+  /** How much of the first picture's wait has gone by, 0 to 1. */
+  settled = 1
 
   constructor(canvas: HTMLCanvasElement, cloth: Cloth, keep = false) {
     this.cloth = cloth
@@ -147,15 +153,28 @@ export class Stage {
     this.court = court(this.renderer.capabilities.getMaxAnisotropy())
     const { all, behind } = stands()
     this.behind = behind
-    this.scene.add(this.court.whole, all, this.ball.group)
+    this.scene.add(this.court.whole, all, this.ball.group, ...this.rings)
+    for (const r of this.rings) {
+      r.rotation.x = -Math.PI / 2
+      r.renderOrder = 1
+    }
   }
 
-  title(text: string): void {
+  title(text: string, point: string): void {
     this.court.title(text)
+    this.court.point(point)
+  }
+
+  /** How much of the news is out: 0 until the point is won, 1 a moment later. Only the moment decides it. */
+  news(time: number): number {
+    const { decided, file } = this.point
+    if (!file.ending.won || time < decided - 1e-6) return 0
+    return this.still ? 1 : smooth(clamp((time - decided) / WIPE, 0, 1))
   }
 
   play(point: Point, still: boolean): void {
     this.point = point
+    this.still = still
     for (const f of this.figures) this.scene.remove(f.group)
     this.figures.length = 0
     const women = point.file.source.name.startsWith('Women')
@@ -196,7 +215,7 @@ export class Stage {
   }
 
   private inside(time: number): Pose {
-    const { eye, way, half } = look(this.gazes[this.view]!, time, this.width / this.height)
+    const { eye, way, half } = look(this.gazes[this.view]!, time, this.width / this.height, this.still || time > 0 ? 1 : this.settled)
     const p = new Vector3(...eye)
     return { p, l: new Vector3(...way).multiplyScalar(8).add(p), fov: (Math.atan(half) * 360) / Math.PI }
   }
@@ -243,15 +262,29 @@ export class Stage {
     this.camera.updateProjectionMatrix()
     this.camera.updateMatrixWorld()
 
-    const target = new Vector3(...(this.point.ball(time) ?? [0, 1, 0]))
+    const target = new Vector3(...this.point.aim(time))
+    const news = this.news(time)
+    this.court.won(news)
+    const serves = time < this.point.serve ? this.point.file.hits[0]!.player : -1
+    let used = 0
     this.figures.forEach((figure, i) => {
       this.point.joints(i, time, this.joints)
       const eye = new Vector3(...this.point.eyes(i, time))
       figure.wear(!(i === this.view && real > 0.8))
       figure.fade(this.point.sees(i, time))
+      const wins = news > 0 && this.point.file.players[i]!.side === this.point.file.ending.won
+      figure.shine(wins || i === serves)
+      if (wins || i === serves) {
+        const [a, b] = [L_ANK * 3, R_ANK * 3]
+        const ring = this.rings[used++]!
+        ring.position.set((this.joints[a]! + this.joints[b]!) / 2, 0.016, (this.joints[a + 2]! + this.joints[b + 2]!) / 2)
+        // It opens around who wins, and closes around who is going to serve.
+        ring.scale.setScalar(wins ? 0.25 + 0.4 * news : 0.55 + (this.still ? 0 : 0.9 * (1 - smooth(this.settled))))
+      }
       figure.pose(this.joints, depth, this.flesh, this.seat.p, eye, target, this.aim(i, time))
       figure.draw(this.flesh, this.camera, this.height)
     })
+    this.rings.forEach((r, i) => (r.visible = i < used))
     this.court.draw(this.camera, this.height)
     this.ball.draw(this.point, time, this.camera, this.height, this.flesh)
     this.renderer.render(this.scene, this.camera)

@@ -154,10 +154,10 @@ export class Sketch {
     for (let i = 0; i <= ARC; i++) this.spot(a, Math.PI + (i / ARC) * Math.PI, ra, flat || ra, tone)
   }
 
-  /** Yellow while it is `chosen`; half gone while the camera does not see it. */
+  /** Yellow while it is `chosen`; half gone while the camera does not see it, and less so if it is the one to look at. */
   paint(chosen: boolean, seen: boolean): void {
     const { fill, edge } = PAIR[this.side]
-    const gone = (color: string) => (seen ? color : mix(color, INK.turf, 0.62))
+    const gone = (color: string) => (seen ? color : mix(color, INK.turf, chosen ? 0.36 : 0.62))
     this.fill.set(gone(chosen ? INK.ball : fill))
     this.edge.set(gone(chosen ? INK.frame : edge))
   }

@@ -103,19 +103,32 @@ describe('the ball', () => {
   const camera = new PerspectiveCamera(22, 2, 0.05, 260)
   camera.position.set(0, 8, 27)
 
-  it('stays at the net when the net stops it, on the side of who hit it', () => {
+  it('falls on the side of who hit it when the net stops it, and does not go through', () => {
     const caught = points.filter((p) => p.file.ending.how === 'net')
     expect(caught.length).toBeGreaterThan(0)
     for (const p of caught) {
       const ball = new Ball()
       ball.follow(p)
-      ball.draw(p, p.end, camera, 700, 1)
       const { position } = ball.group.children[0] as Mesh
       const side = Math.sign(p.file.hits.at(-1)!.at[2])
+      ball.draw(p, p.decided, camera, 700, 1)
+      expect(Math.abs(position.z)).toBeLessThan(0.25)
+      expect(position.y).toBeLessThan(1)
+      ball.draw(p, p.end, camera, 700, 1)
       expect(ball.group.visible).toBe(true)
-      expect(position.z * side).toBeGreaterThan(0)
-      expect(position.z * side).toBeLessThan(0.15)
-      expect(position.y).toBeLessThan(0.95)
+      expect(position.z * side).toBeGreaterThan(-0.05)
+      expect(position.y).toBeLessThan(0.3)
+    }
+  })
+
+  it('goes on after the point, and the scene settles', () => {
+    for (const p of points) {
+      expect(p.end - p.decided, p.file.source.name).toBeGreaterThan(1.9)
+      expect(p.serve).toBeGreaterThan(0.3)
+      const ball = new Ball()
+      ball.follow(p)
+      ball.draw(p, p.decided + 1.5, camera, 700, 1)
+      expect(ball.group.visible).toBe(true)
     }
   })
 })

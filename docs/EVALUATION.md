@@ -150,6 +150,8 @@ Two outside reviews made this project measure again.
 
 **The second said 15 cm**, in points that were too easy: every hit was found, frames went missing one by one, and nobody played a lob. It also named two of its own thresholds wrong, and said that the ball disappeared around every hit when it was half of them. The players stood 24 to 38 cm away from their place, because their ankles were taken as if they touched the floor. One of the points of the page ended with a ball that crossed the net at the height of a shoe.
 
+**The page then said who won a point that was still being played.** The solver had lost the last strokes: 1.1 seconds after what it took for the winning smash, the marks of the ball turn in the air, and people had marked two more strokes. That point was replaced. Now an ending is refused if it does not agree with every human mark after the last hit, of the ball and of the strokes. The measured numbers did not change, because no score is given to who wins.
+
 What changed each time, and what was expected before measuring, is in the [protocol](EVALUATION-PROTOCOL.md). The hits of the men's final were measured once and that number never moved.
 
 ## A discovery in the data
@@ -163,5 +165,6 @@ The labels are published as 30 frames per second. The footage is really 25: **on
 - The side walls are treated as glass. In a real court most of them is wire mesh, and a ball bounces off it in odd ways.
 - The bodies of the viewer are lifted from the same labels, with bones of fixed length. Their depth was not measured against anything.
 - Who won each point of the page is worked out from its last flight. The data does not say it.
-- The four points of the page were chosen by hand, to tell four stories, among the ones that begin with a serve, whose ending was seen and where the ball does nothing impossible. They look better than a point taken at random.
+- The seven points of the page were chosen by hand, to tell different stories, among the ones that begin with a serve, where the ball does nothing impossible and whose ending agrees with what people marked. They look better than a point taken at random.
+- What the page shows before the serve and after the point is not measured. After the last flight the ball is calculated; how it rolls on the turf and how the net gives it back are assumed.
 - Hits come every second and a half and marks are wide, so chance alone scores 0.43. The number to compare with is that one, not zero.

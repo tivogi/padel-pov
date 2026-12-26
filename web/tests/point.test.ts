@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { BrokenPoint, check, Point } from '../src/point.ts'
+import { BrokenPoint, check, material, Point } from '../src/point.ts'
+import { score } from '../src/sound.ts'
 
 const folder = new URL('../public/points/', import.meta.url)
 const files = readdirSync(folder).filter((f) => f.endsWith('.json'))
@@ -27,6 +28,29 @@ describe.each(points)('%s', (_name, point) => {
     })
   })
 
+  it('begins before the serve and goes on after the point is won', () => {
+    const { bounces, ending, hits, ball } = point.file
+    expect(point.serve).toBeGreaterThan(0.3) // the videos begin no earlier
+    expect(point.end - point.decided).toBeGreaterThan(1.9)
+    expect(point.decided).toBeGreaterThan(hits.at(-1)!.time)
+    expect(ball.from.map((f) => f.by)).toEqual(['marks', 'flight', 'physics'])
+    expect(point.by(point.serve + 0.1)).toBe('flight')
+    expect(point.by(point.end)).toBe('physics')
+    for (const b of bounces) expect(!!b.after, `${b.time}`).toBe(b.time > ending.at! + 1e-3)
+  })
+
+  it('has something to hear at every hit and at every bounce, and each wall sounds as what it is', () => {
+    const cues = score(point)
+    const net = point.file.ending.how === 'net' ? 1 : 0
+    expect(cues).toHaveLength(point.file.hits.length + point.file.bounces.length + net)
+    cues.forEach((c, i) => {
+      expect(c.speed, `${c.time} ${c.matter}`).toBeGreaterThan(0)
+      expect(c.speed, `${c.time} ${c.matter}`).toBeLessThan(62)
+      if (i) expect(c.time).toBeGreaterThanOrEqual(cues[i - 1]!.time)
+      if (c.matter === 'glass') expect(c.at[1]).toBeLessThanOrEqual(3)
+    })
+  })
+
   it('never jumps: bodies and ball move at human and ball speeds', () => {
     const a = new Float64Array(36)
     const b = new Float64Array(36)
@@ -48,6 +72,18 @@ describe.each(points)('%s', (_name, point) => {
   })
 })
 
+describe('the walls', () => {
+  it('are glass and mesh where the rules put them', () => {
+    expect(material('floor', [0, 0, 0])).toBe('floor')
+    expect(material('near', [1, 2.9, 9.97])).toBe('glass')
+    expect(material('far', [1, 3.4, -9.97])).toBe('mesh')
+    expect(material('left', [-4.97, 1.5, 7])).toBe('glass')
+    expect(material('left', [-4.97, 2.4, 7])).toBe('mesh')
+    expect(material('right', [4.97, 2.4, -9])).toBe('glass')
+    expect(material('right', [4.97, 0.5, 2])).toBe('mesh')
+  })
+})
+
 describe('a file that is not right', () => {
   const good = read(files[0]!)
   it.each([
@@ -55,6 +91,7 @@ describe('a file that is not right', () => {
     ['three players', { ...good, players: good.players.slice(1) }],
     ['a short ball', { ...good, ball: { ...good.ball, path: good.ball.path.slice(3) } }],
     ['no hits', { ...good, hits: [] }],
+    ['won before its last hit', { ...good, ending: { ...good.ending, at: 0.2 } }],
     ['no ending', { ...good, ending: undefined }],
     ['hits in disorder', { ...good, hits: good.hits.toReversed() }],
   ])('is refused: %s', (_, bad) => {

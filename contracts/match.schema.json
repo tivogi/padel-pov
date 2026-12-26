@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "match.schema.json",
   "title": "One point of padel, ready to be watched in 3D",
-  "description": "Metres and seconds, from the centre of the court at ground level: x to the right, y up, z towards the camera. A place on the floor is [x, z] and a place in the air is [x, y, z]. What is not known is null, never a repeated value.",
+  "description": "Metres and seconds, from the centre of the court at ground level: x to the right, y up, z towards the camera. A place on the floor is [x, z] and a place in the air is [x, y, z]. What is not known is null, never a repeated value. Time zero is the first frame of the file. The first hit is the serve, and it comes some moments later: the file begins as far back as the labels go, up to 3 seconds. It ends some seconds after the point is decided.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,7 +20,7 @@
   ],
   "properties": {
     "version": {
-      "const": 3
+      "const": 4
     },
     "source": {
       "type": "object",
@@ -146,7 +146,7 @@
             ]
           },
           "feet": {
-            "description": "One per frame.",
+            "description": "One per frame. Null when the player is not seen, and also after the point from the moment when the labels of that player stop or jump.",
             "type": "array",
             "items": {
               "anyOf": [
@@ -201,7 +201,8 @@
       "required": [
         "every",
         "path",
-        "seen"
+        "seen",
+        "from"
       ],
       "properties": {
         "every": {
@@ -210,7 +211,7 @@
           "minimum": 1
         },
         "path": {
-          "description": "Always estimated: one camera cannot measure height. It comes from physics.",
+          "description": "Always estimated: one camera cannot measure height. `from` says out of what. Null where nothing is known.",
           "type": "array",
           "items": {
             "anyOf": [
@@ -228,6 +229,32 @@
           "type": "array",
           "items": {
             "type": "boolean"
+          }
+        },
+        "from": {
+          "description": "Out of what each stretch of the path comes, in order. Each one goes from the end of the previous one until its `until`, in seconds; the last one ends with the file. marks: before the serve, the marks of the ball at the depth of the server, with free fall and rise around the bounce. flight: the point itself, one chain of physical flights fitted to the marks. physics: after the last flight, a ball that nobody plays, calculated; the marks only correct it a little while they last.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "until",
+              "by"
+            ],
+            "properties": {
+              "until": {
+                "type": "number",
+                "minimum": 0
+              },
+              "by": {
+                "enum": [
+                  "marks",
+                  "flight",
+                  "physics"
+                ]
+              }
+            }
           }
         }
       }
@@ -272,7 +299,8 @@
             "$ref": "#/$defs/place"
           }
         }
-      }
+      },
+      "description": "In order. The first one is the serve."
     },
     "bounces": {
       "type": "array",
@@ -300,16 +328,22 @@
           },
           "at": {
             "$ref": "#/$defs/place"
+          },
+          "after": {
+            "description": "Only in bounces that come after the point was decided. They are calculated.",
+            "const": true
           }
         }
-      }
+      },
+      "description": "In order. One that comes before the first hit is the bounce that the server gives to the ball: it is there only when the marks show it."
     },
     "ending": {
       "type": "object",
       "additionalProperties": false,
       "required": [
         "how",
-        "won"
+        "won",
+        "at"
       ],
       "properties": {
         "how": {
@@ -320,6 +354,18 @@
             "unseen"
           ],
           "description": "What the ball did after the last hit: the net stopped it, it was good and nobody answered, it touched a wall before the floor, or the camera did not see enough and the point is cut at the last hit."
+        },
+        "at": {
+          "description": "When the point is decided, in seconds: the ball touches the net, or a wall before the floor, or after a good bounce it bounces again or leaves the court. Null when the ending was not seen.",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "number",
+              "minimum": 0
+            }
+          ]
         },
         "won": {
           "enum": [

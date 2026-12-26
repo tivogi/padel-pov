@@ -9,12 +9,11 @@ import { type Box, settle, type Spot } from './labels.ts'
 import { load, type Point, type Vec } from './point.ts'
 import { fitting, row, zigzag } from './rally.ts'
 import { Sound } from './sound.ts'
-import { Stage } from './stage.ts'
-import { story, winners } from './story.ts'
+import { Stage, WIPE } from './stage.ts'
+import { POINTS, story, winners } from './story.ts'
 
-/** From the shortest to the longest story. */
-const POINTS = ['men-1', 'women-1', 'women-2', 'men-2']
 const SLOW = 0.3
+const PRESENT = 1.5 // seconds that the first picture waits: the videos begin a moment before the serve
 const HIT_STOP = 0.07 // seconds that everything holds when your own racket meets the ball
 const PLAY = 'M7 4.5v15l12-7.5z'
 const PAUSE = 'M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z'
@@ -37,9 +36,9 @@ let name = POINTS.includes(asked.get('point') ?? '') ? asked.get('point')! : POI
 let time = 0
 let running = false
 let slow = false
-let held = 0
+let held = PRESENT
 let stale = true
-let marked = -1
+let marked = -2 // the last of `moments` that is behind; -1 before the serve
 const copy = () => COPY[language]
 const women = () => name.startsWith('women')
 const known = new Map<string, Point>()
@@ -60,7 +59,8 @@ function speak(): void {
   list()
   tell()
   if (!point) return
-  stage?.title(t.title)
+  const news = t.pointTo(winners(point.file), women())
+  stage?.title(t.title, news)
   tags.forEach((tag, i) => {
     tag.querySelector('b')!.innerHTML = `<span>${t.player(women())}</span> ${i + 1}`
     tag.querySelector('.unseen')!.textContent = `: ${t.enter}`
@@ -134,39 +134,50 @@ function setLanguage(next: Language): void {
 /* ---------- the line of time ---------- */
 
 const slider = $<HTMLInputElement>('time')
-let hitMarks: HTMLElement[] = []
+/** The hits, and at the end the moment when the point is won. */
+let moments: { time: number; far: boolean; top: number }[] = []
+let marks: HTMLElement[] = []
 
 function drawLine(): void {
   const svg = $('zigzag')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.innerHTML = `<path class="net" d="M0 50H100" vector-effect="non-scaling-stroke"/><polyline class="way" points="${zigzag(point)}" vector-effect="non-scaling-stroke"/>`
   slider.max = point.end.toFixed(2)
-  hitMarks = point.file.hits.map((h) => {
+  const share = (t: number) => `${(100 * t) / point.end}%`
+  moments = point.file.hits.map(({ time, at }) => ({ time, far: at[2] < 0, top: row(at[2]) }))
+  if (point.file.ending.won) {
+    const z = point.ball(point.decided)?.[2] ?? 0
+    moments.push({ time: point.decided, far: z < 0, top: row(z) })
+  }
+  marks = moments.map(({ time, far, top }, i) => {
     const mark = document.createElement('span')
-    mark.style.left = `${(100 * h.time) / point.end}%`
-    mark.style.top = `${row(h.at[2])}%`
-    mark.className = h.at[2] < 0 ? 'far' : 'near'
+    mark.style.left = share(time)
+    mark.style.top = `${top}%`
+    mark.className = `${far ? 'far' : 'near'}${i < point.file.hits.length ? '' : ' point'}`
     mark.innerHTML = '<i></i><em></em>'
     return mark
   })
-  $('hits').replaceChildren(...hitMarks)
+  $('hits').replaceChildren(...marks)
+  // Before the serve and after the point nothing is played: that ground is quieter.
+  $('line').style.setProperty('--serve', share(point.serve))
+  $('line').style.setProperty('--decided', share(point.decided))
   names()
 }
 
 /** Names of the strokes, only the ones that fit. */
 function names(): void {
   const { hits } = point.file
-  hitMarks.forEach((m, i) => (m.querySelector('em')!.textContent = copy().stroke[hits[i]!.stroke]))
+  marks.forEach((m, i) => (m.querySelector('em')!.textContent = hits[i] ? copy().stroke[hits[i].stroke] : copy().won))
   const wide = $('hits').clientWidth
-  const places = hitMarks.map((m, i) => ({
-    at: (hits[i]!.time / point.end) * wide,
-    width: m.querySelector('em')!.offsetWidth,
-    above: hits[i]!.at[2] < 0,
-  }))
+  const places = marks.map((m, i) => ({ at: (moments[i]!.time / point.end) * wide, width: m.querySelector('em')!.offsetWidth, above: moments[i]!.far }))
   fitting(places, wide, marked).forEach((start, i) => {
-    hitMarks[i]!.classList.toggle('named', start !== null)
+    marks[i]!.classList.toggle('named', start !== null)
+    const { style } = marks[i]!.querySelector('em')!
     // One that is not shown waits inside the line: outside, it would make the page wider.
-    hitMarks[i]!.querySelector('em')!.style.left = `${(start ?? 0) - places[i]!.at}px`
+    style.left = `${(start ?? 0) - places[i]!.at}px`
+    // Its paper is the ground under it, quiet or not.
+    style.setProperty('--serve', `${(point.serve / point.end) * wide - (start ?? 0)}px`)
+    style.setProperty('--decided', `${(point.decided / point.end) * wide - (start ?? 0)}px`)
   })
 }
 
@@ -178,8 +189,10 @@ function sign(): void {
   $('play').ariaLabel = running ? copy().pause : over ? copy().again : copy().play
 }
 function run(on: boolean): void {
-  if (on && time >= point.end - 1e-3) time = 0
+  if (on && time >= point.end - 1e-3) seek(0)
   running = on
+  sound.people(on)
+  if (!on && time < point.end - 1e-3) sound.hush()
   page.classList.toggle('running', on)
   measure = true
   stale = true
@@ -188,15 +201,16 @@ function run(on: boolean): void {
 }
 function seek(to: number): void {
   time = Math.min(point.end, Math.max(0, to))
-  held = 0
+  held = time > 0 ? 0 : PRESENT
+  sound.hush()
   spots = []
   stale = true
   sign()
   remember()
 }
-/** To the hit before or after this moment. */
+/** To the hit before or after this moment. The end of the point is one more, once the board has said it. */
 function hop(way: 1 | -1): void {
-  const all = point.file.hits.map((h) => h.time)
+  const all = moments.map((m, i) => (i < point.file.hits.length ? m.time : Math.min(point.end, m.time + WIPE)))
   const next = way > 0 ? all.find((t) => t > time + 0.02) : all.findLast((t) => t < time - 0.02)
   run(false)
   seek(next ?? (way > 0 ? point.end : 0))
@@ -265,18 +279,26 @@ function facts(now: number): void {
   const t = copy()
   const hit = point.lastHit(time)
   const h = point.file.hits[hit]
-  const words = [h ? t.hit(h.stroke, h.player + 1, women(), point.speed(hit)) : '']
-  if (time === 0 && !running) words.splice(0, 1, t.point(women(), point.file.hits.length, story(point.file)))
-  else if (time >= point.end - 1e-3) words.splice(0, 1, t.end(point.file.ending.how, winners(point.file), women()))
+  const words = [h ? t.hit(h.stroke, h.player + 1, women(), point.speed(hit)) : t.serves(point.file.hits[0]!.player + 1, women())]
+  const idle = time === 0 && !running
+  if (idle) words.splice(0, 1, t.point(women(), point.file.hits.length, story(point.file)))
+  else if (time >= point.decided - 1e-3) words.splice(0, 1, t.why[point.file.ending.how])
+  // What is seen here and the camera did not see.
+  if (idle) words.length = 1
   else if (stage.view >= 0 && !point.sees(stage.view, time)) words.push(t.lost(women()))
-  else if (!point.seesBall(time)) words.push(t.hidden)
+  else if (point.by(time) === 'physics') words.push(t.free)
+  else if (point.by(time) === 'flight' && !point.seesBall(time)) words.push(t.hidden)
   const all = words.filter(Boolean)
   const who = stage.view < 0 ? t.stand(women()) : t.through(stage.view + 1, women())
-  const line = `${who}|${all.join('|')}`
+  // For the eye the board says it, much larger.
+  const news = !idle && time >= point.decided - 1e-3 && point.file.ending.won ? t.pointTo(winners(point.file), women()) : ''
+  const line = `${who}|${news}|${all.join('|')}`
   if (line === told) return
   told = line
   $('who').textContent = who
-  $('fact').replaceChildren(...all.flatMap((w) => [Object.assign(document.createElement('span'), { textContent: w }), ' ']))
+  const say = (textContent: string, className = '') => Object.assign(document.createElement('span'), { textContent, className })
+  $('fact').classList.toggle('won', !!news)
+  $('fact').replaceChildren(...(news ? [say(news, 'unseen')] : []), ...all.flatMap((w) => [say(w), ' ']))
 }
 
 /* ---------- the labels of the four ---------- */
@@ -379,6 +401,7 @@ function frame(now: number): void {
   if (!running && !flying && !stale) return
   stale = false
   if (running && !still) adapt(dt)
+  stage.settled = time > 0 ? 1 : 1 - Math.max(0, held) / PRESENT
   stage.draw(time, dt)
   sound.listen(stage.camera)
   if (flying && !stage.flying) stale = true
@@ -389,16 +412,25 @@ function frame(now: number): void {
   }
   slider.value = String(time)
   slider.style.setProperty('--at', String(time / point.end))
-  const hit = point.lastHit(time)
-  if (hit !== marked) {
-    marked = hit
-    hitMarks.forEach((m, i) => m.classList.toggle('now', i === hit))
+  const over = !!point.file.ending.won && time >= point.decided - 1e-3
+  const mark = over ? marks.length - 1 : point.lastHit(time)
+  if (mark !== marked) {
+    marked = mark
+    marks.forEach((m, i) => m.classList.toggle('now', i === mark))
+    tags.forEach((tag, i) => tag.classList.toggle('lit', over ? point.file.players[i]!.side === point.file.ending.won : mark < 0 && i === point.file.hits[0]!.player))
     names()
     told = ''
   }
+  // From the eyes nobody sees the board behind the glass: the same one comes up under the picture.
+  const call = $('call')
+  const says = over ? copy().pointTo(winners(point.file), women()) : copy().serves(point.file.hits[0]!.player + 1, women())
+  if (call.textContent !== says) call.firstElementChild!.textContent = says
+  call.classList.toggle('won', over)
+  const share = over ? stage.news(time) : mark < 0 ? (less.matches ? Math.ceil(stage.settled) : Math.min(1, (stage.settled * PRESENT) / WIPE)) : 0
+  call.style.setProperty('--news', String(stage.flying ? 0 : share))
   facts(now)
   // For the ear: a new sentence with each hit, or with each move of whoever is looking for a moment.
-  const said = `${language} ${hit} ${running ? '' : time}`
+  const said = `${language} ${mark} ${running ? '' : time}`
   if (said !== read) {
     read = said
     slider.ariaValueText = [copy().seconds(time), ...[...$('fact').children].map((e) => e.textContent!.replace(/\.$/, ''))].join('. ')
@@ -409,12 +441,8 @@ function frame(now: number): void {
 /** Sounds and the hold of your own hit. */
 function events(from: number, to: number): void {
   for (const h of point.file.hits)
-    if (h.time > from && h.time <= to) {
-      sound.play('hit', h.at, slow ? SLOW : 1)
-      if (h.player === stage.view && !less.matches) held = HIT_STOP
-    }
-  for (const b of point.file.bounces)
-    if (b.time > from && b.time <= to) sound.play(b.surface === 'floor' ? 'floor' : 'glass', b.at, slow ? SLOW : 1)
+    if (h.time > from && h.time <= to && h.player === stage.view && !less.matches) held = HIT_STOP
+  sound.play(from, to, slow ? SLOW : 1, stage.view)
 }
 
 /** A modest graphics card gets fewer pixels instead of fewer frames. */
@@ -450,8 +478,10 @@ function show(next: string, fresh: Point): void {
   name = next
   point = fresh
   stage.play(point, less.matches)
+  sound.follow(point)
   time = 0
-  marked = -1
+  held = PRESENT
+  marked = -2
   spots = []
   drawLine()
   speak()
@@ -504,7 +534,7 @@ async function start(): Promise<void> {
   page.dataset.state = 'ready'
   tell(null)
   const from = Number(asked.get('t'))
-  time = Number.isFinite(from) ? Math.min(point.end, Math.max(0, from)) : 0
+  seek(Number.isFinite(from) ? from : 0)
   const whose = asked.get('eyes') ?? ''
   if (/^[1-4]$/.test(whose)) look(Number(whose) - 1, true)
   fit()
@@ -565,9 +595,14 @@ $('slow').addEventListener('click', () => {
   slow = !slow
   $('slow').ariaPressed = String(slow)
 })
-$('sound').addEventListener('click', async () => {
-  $('sound').ariaPressed = String(await sound.toggle())
-})
+/** Off until somebody asks. In the eyes of a player the button calls a little more, until it is pressed once. */
+async function noise(): Promise<void> {
+  page.classList.remove('unheard')
+  const on = await sound.toggle()
+  $('sound').ariaPressed = String(on)
+  sound.people(on && running)
+}
+$('sound').addEventListener('click', () => void noise())
 slider.addEventListener('input', () => {
   if (running) run(false)
   seek(Number(slider.value))
@@ -585,11 +620,12 @@ addEventListener('keydown', (e) => {
     ArrowRight: () => hop(1),
     ',': () => (run(false), seek(time - 0.04)),
     '.': () => (run(false), seek(time + 0.04)),
+    m: () => e.repeat || void noise(),
     '0': () => look(-1),
     Escape: () => look(-1),
   }
   if (/^[1-4]$/.test(e.key)) act[e.key] = () => look(Number(e.key) - 1)
-  const what = act[e.key]
+  const what = act[e.key.toLowerCase()] ?? act[e.key]
   if (!what) return
   e.preventDefault()
   what()

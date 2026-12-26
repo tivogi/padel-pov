@@ -13,3 +13,4 @@
 | [0009](0009-bodies-from-bones.md) | Bodies get their depth from the length of the bones | Accepted |
 | [0010](0010-plain-scene.md) | The page is plain three.js, without a framework | Accepted |
 | [0011](0011-truth-in-the-real-match.md) | The error of the ball is measured in the real match, at its bounces | Accepted |
+| [0012](0012-around-the-point.md) | A file goes on after the point, says what is calculated, and its ending agrees with every human mark | Accepted |

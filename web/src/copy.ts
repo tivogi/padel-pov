@@ -51,6 +51,7 @@ const es = {
   retry: 'Probar otra vez',
   no3d: 'Tu navegador no puede dibujar en 3D. Esto es lo que verías: un punto real, desde los ojos de quien lo jugó.',
   hidden: 'Pelota tapada: la ubica la física.',
+  free: 'Desde acá, la pelota sigue por física.',
   close: 'Cerrar',
   code: 'Ver el código',
   player: (women: boolean): string => (women ? 'Jugadora' : 'Jugador'),
@@ -60,6 +61,10 @@ const es = {
   lost: (women: boolean) => `La cámara no ve a ${women ? 'esta jugadora' : 'este jugador'} ahora.`,
   net: (m: number) => `a ${number('es', m, 1)} m de la red`,
   seconds: (s: number) => `${number('es', s, 1)} segundos`,
+  serves: (n: number, women: boolean) => `Saca ${women ? 'la jugadora' : 'el jugador'} ${n}`,
+  won: 'Punto',
+  // On the board of the court, as large as it fits.
+  pointTo: (who: number[], women: boolean) => `Punto para ${women ? 'las jugadoras' : 'los jugadores'} ${pair(who, 'y')}`,
   hit: (stroke: Stroke, n: number, women: boolean, speed: number) => {
     const who = `${women ? 'de la jugadora' : 'del jugador'} ${n}`
     return `${es.stroke[stroke]} ${who}${Number.isNaN(speed) ? '' : `, unos ${number('es', speed)} km/h`}`
@@ -82,9 +87,8 @@ const es = {
     return `${final}: ${hits} golpes, ${ends}`
   },
   brief: (n: number, all: number) => `Punto ${n} de ${all}`,
-  end: (how: Ending['how'], who: number[], women: boolean) =>
-    ({ net: 'Se queda en la red.', in: 'Nadie la devuelve.', out: 'Se va afuera.', unseen: 'Hasta acá lo vio la cámara.' })[how] +
-    (who.length ? ` Ganan ${women ? 'las jugadoras' : 'los jugadores'} ${pair(who, 'y')}.` : ''),
+  // The board says who wins, and under it, why.
+  why: { net: 'Se queda en la red.', in: 'Nadie la devuelve.', out: 'Se va afuera.', unseen: 'Hasta acá lo vio la cámara.' } as Record<Ending['how'], string>,
   flat: 'Lo que hay: puntos planos sobre una imagen.',
   solid: (n: number, women: boolean) => `Lo que se calcula: lo que tenía delante ${women ? 'la jugadora' : 'el jugador'} ${n}.`,
   heading: 'De una cámara a cuatro miradas',
@@ -110,12 +114,14 @@ const es = {
 <h3>Qué no es</h3>
 <ul class="limits">
 <li>No sale directo del video: las marcas de cada cuadro las encontraron modelos y las corrigieron personas.</li>
-<li>Los cuatro puntos se eligieron a mano, entre los que empiezan con un saque, muestran cómo terminan y no tienen vuelos imposibles. Uno al azar se vería peor.</li>
+<li>Solo se midió lo que pasa entre el saque y el final. Antes, la pelota se ubica por sus marcas, a la distancia de quien saca. Cuando el punto ya terminó sigue por física: pica, rueda y se frena.</li>
+<li>Los videos empiezan apenas antes del saque. Para que se vea quién saca, la primera imagen queda quieta un momento: no se inventa ningún movimiento.</li>
+<li>Los siete puntos se eligieron a mano, entre los que empiezan con un saque, muestran cómo terminan sin contradecir lo que marcaron personas, y no tienen vuelos imposibles. Uno al azar se vería peor.</li>
 <li>Nadie anotó en los datos quién le pegó ni quién ganó cada punto. Quién le pegó se deduce, y no tiene una nota propia. Quién ganó sale del último vuelo y del reglamento.</li>
-<li>Nadie registró hacia dónde miraban: acá la mirada sigue a la pelota. En el golpe propio la vista retrocede hasta 65 cm, para que la pelota no se salga de la pantalla. Las caras, la ropa y las paletas son dibujos, y las velocidades son estimaciones.</li>
+<li>Nadie registró hacia dónde miraban: acá la mirada sigue a la pelota. En el golpe propio la vista retrocede hasta 90 cm, para que la pelota no se salga de la pantalla. Las caras, la ropa y las paletas son dibujos, y las velocidades son estimaciones.</li>
 </ul>
 <h3>Teclado</h3>
-<p>Espacio: pausar y seguir. Flechas: golpe anterior y siguiente. Coma y punto: un cuadro. 1 a 4: los ojos de cada persona. 0: la tribuna.</p>
+<p>Espacio: pausar y seguir. Flechas: golpe anterior y siguiente. Coma y punto: un cuadro. 1 a 4: los ojos de cada persona. 0: la tribuna. M: el sonido.</p>
 <p class="credit">Datos: <a href="https://doi.org/10.5281/zenodo.17020011" rel="noreferrer">PadelTracker100</a> (Bada-Nerin y otros, 2025), CC BY 4.0. Barcelona, 2022.</p>`
   },
   author: 'Un proyecto de Tomás Vicente, hecho con Claude Code.',
@@ -142,6 +148,7 @@ const en: typeof es = {
   retry: 'Try again',
   no3d: 'Your browser cannot draw in 3D. This is what you would see: a real point, through the eyes of someone who played it.',
   hidden: 'Ball hidden: physics places it.',
+  free: 'From here on, the ball moves by physics.',
   close: 'Close',
   code: 'See the code',
   player: () => 'Player',
@@ -151,6 +158,9 @@ const en: typeof es = {
   lost: () => 'The camera cannot see this player now.',
   net: (m) => `${number('en', m, 1)} m from the net`,
   seconds: (s) => `${number('en', s, 1)} seconds`,
+  serves: (n) => `Player ${n} serves`,
+  won: 'Point',
+  pointTo: (who) => `Point to players ${pair(who, 'and')}`,
   hit: (stroke, n, _women, speed) =>
     `${en.stroke[stroke]} by player ${n}${Number.isNaN(speed) ? '' : `, about ${number('en', speed)} km/h`}`,
   stroke: { Serve: 'Serve', Smash: 'Smash', Forehand: 'Forehand', Backhand: 'Backhand', Other: 'Shot' },
@@ -171,9 +181,7 @@ const en: typeof es = {
     return `${final}: ${hits} shots, ${ends}`
   },
   brief: (n, all) => `Point ${n} of ${all}`,
-  end: (how, who) =>
-    ({ net: 'Into the net.', in: 'Nobody gets it back.', out: 'Out.', unseen: 'The camera saw it up to here.' })[how] +
-    (who.length ? ` Players ${pair(who, 'and')} win the point.` : ''),
+  why: { net: 'Into the net.', in: 'Nobody gets it back.', out: 'Out.', unseen: 'The camera saw it up to here.' },
   flat: 'What there is: flat dots on a picture.',
   solid: (n) => `What is worked out: what player ${n} had in front.`,
   heading: 'From one camera to four points of view',
@@ -199,12 +207,14 @@ const en: typeof es = {
 <h3>What it is not</h3>
 <ul class="limits">
 <li>It does not come straight from the video: models found the marks of each frame and people corrected them.</li>
-<li>The four points were picked by hand, among those that begin with a serve, show how they end and have no impossible flights. One at random would look worse.</li>
+<li>Only what happens between the serve and the end was measured. Before it, the ball is placed by its marks, as far away as the server. Once the point is over it goes on by physics: it bounces, rolls and stops.</li>
+<li>The videos begin just before the serve. To show who serves, the first picture is held still for a moment: no movement is made up.</li>
+<li>The seven points were picked by hand, among those that begin with a serve, end as the marks made by people say, and have no impossible flights. One at random would look worse.</li>
 <li>Nobody wrote down in the data who hit the ball or who won each point. Who hit it is worked out, and has no score of its own. Who won comes from the last flight and the rules.</li>
-<li>Nobody recorded where the players looked: here the eyes follow the ball. At the player’s own hits the view steps back up to 65 cm, so the ball stays on the screen. Faces, clothes and rackets are drawings, and speeds are estimates.</li>
+<li>Nobody recorded where the players looked: here the eyes follow the ball. At the player’s own hits the view steps back up to 90 cm, so the ball stays on the screen. Faces, clothes and rackets are drawings, and speeds are estimates.</li>
 </ul>
 <h3>Keyboard</h3>
-<p>Space: pause and go on. Arrows: previous and next hit. Comma and full stop: one frame. 1 to 4: each person’s eyes. 0: the stand.</p>
+<p>Space: pause and go on. Arrows: previous and next hit. Comma and full stop: one frame. 1 to 4: each person’s eyes. 0: the stand. M: the sound.</p>
 <p class="credit">Data: <a href="https://doi.org/10.5281/zenodo.17020011" rel="noreferrer">PadelTracker100</a> (Bada-Nerin et al., 2025), CC BY 4.0. Barcelona, 2022.</p>`
   },
   author: 'A project by Tomás Vicente, made with Claude Code.',

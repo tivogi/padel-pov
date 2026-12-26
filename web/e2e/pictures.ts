@@ -2,9 +2,9 @@
 import { HOME, open } from './open.ts'
 
 const shots = [
-  { to: 'public/share.png', query: 'l=es&point=men-1&t=3.42&eyes=1', width: 1200, height: 630, bare: true },
-  { to: '../docs/img/stand.png', query: 'l=en&point=women-1&t=13.82', width: 1280, height: 800, bare: false },
-  { to: '../docs/img/eyes.png', query: 'l=en&point=women-1&t=13.82&eyes=4', width: 1280, height: 800, bare: false },
+  { to: 'public/share.png', query: 'l=es&point=men-1&t=4.1&eyes=1', width: 1200, height: 630, bare: true },
+  { to: '../docs/img/stand.png', query: 'l=en&point=women-1&t=14.18', width: 1280, height: 800, bare: false },
+  { to: '../docs/img/eyes.png', query: 'l=en&point=women-1&t=14.18&eyes=4', width: 1280, height: 800, bare: false },
 ]
 const { browser, close } = await open()
 try {

@@ -221,6 +221,11 @@ header {
   background: var(--ball);
   color: var(--frame);
 }
+.tag.lit .flag,
+.tag.lit .stem {
+  background: var(--ball);
+  color: var(--frame);
+}
 .tag:hover,
 .tag:focus-visible {
   z-index: 1;
@@ -231,6 +236,32 @@ header {
 .flying #tags,
 [data-view='eyes'] #tags,
 body:not([data-state='ready']) #tags {
+  visibility: hidden;
+}
+
+/* The board of the court for whoever is inside it: who serves, and who won. `--news` goes from 0 to 1. */
+#call {
+  --news: 0;
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  padding: 0.12em 4vw 0.2em;
+  background: var(--frame);
+  color: var(--line);
+  font-size: min(6vw, 9vh, 4.2rem);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  clip-path: inset(0 calc((1 - var(--news)) * 100%) 0 0);
+  pointer-events: none;
+}
+#call.won {
+  background: var(--ball);
+  color: var(--frame);
+}
+[data-view='stand'] #call,
+body:not([data-state='ready']) #call {
   visibility: hidden;
 }
 
@@ -262,9 +293,14 @@ body:not([data-state='ready']) #tags {
   min-height: 1.4em;
   font-variant-numeric: tabular-nums;
 }
-#fact span + span {
+#fact span:not(.unseen) + span {
   margin-left: 0.9em;
   color: var(--glass);
+}
+/* Why the point was won, with the colour of the board that says whose it is. */
+#fact.won .unseen + span {
+  color: var(--ball);
+  font-weight: 700;
 }
 .moves,
 .ways,
@@ -290,6 +326,37 @@ body:not([data-state='ready']) #tags {
 .moves button[aria-pressed='true'] {
   background: var(--ball);
   color: var(--frame);
+}
+#sound {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+}
+#sound svg {
+  width: 1.35em;
+  height: 1.35em;
+  fill: currentColor;
+}
+#sound .waves,
+#sound .none {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+}
+#sound[aria-pressed='false'] .waves,
+#sound[aria-pressed='true'] .none {
+  display: none;
+}
+/* Nobody plays with their ears covered: in the eyes of a player the button asks to be pressed, once. */
+.unheard[data-view='eyes'] #sound {
+  box-shadow: inset 0 0 0 2px var(--line);
+  animation: ask 0.5s 1.9s ease-out 2;
+}
+@keyframes ask {
+  from {
+    background: var(--line);
+    color: var(--frame);
+  }
 }
 #back {
   background: var(--line);
@@ -354,6 +421,20 @@ body:not([data-state='ready']) #tags {
   stroke-width: 2;
   stroke-linejoin: round;
 }
+/* Before the serve and after the point the rally is not on: darker ground, and its own thread fades in it. */
+.quiet {
+  position: absolute;
+  inset: 0;
+}
+.quiet,
+#hits em {
+  background-image: linear-gradient(
+    90deg,
+    rgb(27 42 58 / 0.55) var(--serve),
+    transparent var(--serve) var(--decided),
+    rgb(27 42 58 / 0.55) var(--decided)
+  );
+}
 #hits {
   position: absolute;
   inset: 0;
@@ -371,6 +452,10 @@ body:not([data-state='ready']) #tags {
   border-radius: 50%;
   background: var(--line);
 }
+#hits .point i {
+  border-radius: 0;
+  rotate: 45deg;
+}
 #hits em {
   position: absolute;
   font-style: normal;
@@ -379,7 +464,7 @@ body:not([data-state='ready']) #tags {
   font-stretch: 85%;
   line-height: 1;
   padding: 1px 4px 2px;
-  background: var(--turf);
+  background-color: var(--turf);
   visibility: hidden;
 }
 #hits .far em {
@@ -658,14 +743,14 @@ dialog a {
     font-stretch: 91%;
   }
 }
-@media (max-width: 79.5em) {
+@media (max-width: 87em) {
   #fact {
     min-height: 2.8em;
   }
-  #fact span {
+  #fact span:not(.unseen) {
     display: block;
   }
-  #fact span + span {
+  #fact span:not(.unseen) + span {
     margin-left: 0;
   }
 }
@@ -685,10 +770,10 @@ dialog a {
   #fact {
     min-height: 1.4em;
   }
-  #fact span {
+  #fact span:not(.unseen) {
     display: inline;
   }
-  #fact span + span {
+  #fact span:not(.unseen) + span {
     margin-left: 0.9em;
   }
 }
@@ -864,10 +949,10 @@ dialog a {
     min-height: 2.4em;
     font-stretch: 88%;
   }
-  #fact span {
+  #fact span:not(.unseen) {
     display: block;
   }
-  #fact span + span {
+  #fact span:not(.unseen) + span {
     margin-left: 0;
   }
   .corner button,
@@ -934,6 +1019,9 @@ dialog a {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .unheard[data-view='eyes'] #sound {
+    animation: none;
+  }
   #cut.blink {
     animation-timing-function: step-end;
     animation-duration: 0.12s;

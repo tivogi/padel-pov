@@ -22,24 +22,42 @@ export interface Bounce {
   time: number
   surface: Surface
   at: Vec
+  /** The point was already won: from here on nobody marked anything, and the ball only obeys physics. */
+  after?: boolean
 }
 /** What the ball did after the last hit, and the pair that wins by the rules. Nobody marked it: it comes from the flight. */
 export interface Ending {
+  /** Seconds: when it touches the net, or a wall before the floor, or after a good bounce the floor again. */
+  at: number | null
   how: 'net' | 'in' | 'out' | 'unseen'
   won: 'far' | 'near' | null
 }
 export interface PointFile {
-  version: 3
+  version: 4
   source: { name: string; credit: string; licence: string; url: string; first_frame: number }
   fps: number
   frames: number
   court: { width: number; length: number; net: number; glass: number; fence: number }
   camera: { at: Vec; looks_at: Vec; vertical_fov: number }
   players: Player[]
-  ball: { every: number; path: (Vec | null)[]; seen: boolean[] }
+  ball: {
+    every: number
+    path: (Vec | null)[]
+    seen: boolean[]
+    /** Out of what each stretch comes, one after the other: its marks before the serve, the solved flights, and only physics. */
+    from: { until: number; by: 'marks' | 'flight' | 'physics' }[]
+  }
   hits: Hit[]
   bounces: Bounce[]
   ending: Ending
+}
+
+/** What is in each place of a court: the mesh goes over the glass, and it is all there is at both sides of the net. */
+export function material(surface: Surface, [, y, z]: Vec): 'floor' | 'glass' | 'mesh' {
+  if (surface === 'floor') return 'floor'
+  if (surface === 'far' || surface === 'near') return y > 3 ? 'mesh' : 'glass'
+  const deep = Math.abs(z)
+  return deep < 6 || y > (deep < 8 ? 2 : 3) ? 'mesh' : 'glass'
 }
 
 /** Shoulders, elbows, wrists, hips, knees and ankles; left first. */
@@ -61,13 +79,16 @@ export function check(data: unknown): PointFile {
   const fail = (why: string): never => {
     throw new BrokenPoint(why)
   }
-  if (d?.version !== 3) fail('this page reads version 3')
+  if (d?.version !== 4) fail('this page reads version 4')
   if (d.players?.length !== 4) fail('a point has four players')
   for (const p of d.players)
     for (const list of [p.feet, p.eyes, p.joints]) if (list.length !== d.frames) fail('one entry per frame')
   if (d.ball.path.length !== (d.frames - 1) * d.ball.every + 1) fail('the ball misses some moments')
   if (!d.hits.length || d.hits.some((h, i) => i && h.time <= d.hits[i - 1]!.time)) fail('hits are not in order')
   if (!['net', 'in', 'out', 'unseen'].includes(d.ending?.how)) fail('the point does not say how it ends')
+  const { at, how } = d.ending
+  if (how !== 'unseen' && !(at! > d.hits.at(-1)!.time && at! <= (d.frames - 1) / d.fps + 1e-6)) fail('the point is won after its last hit')
+  if (!d.ball.from?.length) fail('the ball does not say where it comes from')
   return d
 }
 
@@ -81,6 +102,9 @@ interface Around {
 }
 
 export class Point {
+  /** The first hit, the moment when the point is won, and the last picture. */
+  readonly serve: number
+  readonly decided: number
   readonly end: number
   readonly file: PointFile
   private readonly known: number[][]
@@ -88,6 +112,8 @@ export class Point {
   constructor(file: PointFile) {
     this.file = file
     this.end = (file.frames - 1) / file.fps
+    this.serve = file.hits[0]!.time
+    this.decided = file.ending.at ?? this.end
     this.known = file.players.map((p) => p.joints.flatMap((j, i) => (j ? [i] : [])))
   }
 
@@ -155,6 +181,17 @@ export class Point {
     let last = -1
     for (let i = 0; i < hits.length && hits[i]!.time <= time + 1e-6; i++) last = i
     return last
+  }
+
+  /** The ball, or the first place where it is known: nobody marked it in the first pictures. */
+  aim(time: number): Vec {
+    return this.ball(time) ?? this.file.ball.path.find((p) => p) ?? this.file.hits[0]!.at
+  }
+
+  /** Out of what the place of the ball comes at that moment. */
+  by(time: number): 'marks' | 'flight' | 'physics' {
+    const { from } = this.file.ball
+    return (from.find((f) => time <= f.until + 1e-6) ?? from.at(-1)!).by
   }
 
   /** Kilometres per hour just after a hit. An estimate, like everything about the ball in space. */

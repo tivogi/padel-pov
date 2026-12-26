@@ -22,6 +22,9 @@ export interface Court {
   /** Where the title is. It turns to face the stand. */
   board: Mesh
   title(text: string): void
+  /** What the board says when the point is won, and how much of it covers the title: 0 to 1. */
+  point(text: string): void
+  won(share: number): void
   /** Before each picture: the service lines, seen from a player's height, are thinner than a pixel. */
   draw(camera: PerspectiveCamera, tall: number): void
 }
@@ -50,14 +53,14 @@ export function court(sharp: number): Court {
   const across = [SERVICE, -SERVICE].map((z) => flat(10, WIDE, lit(INK.line, { transparent: true }), 0.008, 0, z))
   flat(WIDE, (SERVICE + 0.2) * 2, paint, 0.008) // it goes 20 centimetres beyond, as the rules ask
 
-  const paper = document.createElement('canvas')
-  paper.width = 2048
-  paper.height = Math.round((2048 * BOARD.high) / BOARD.wide)
-  const letters = new CanvasTexture(paper)
-  letters.colorSpace = SRGBColorSpace
-  letters.anisotropy = sharp
+  // Two sheets: the title, and over it, from left to right, who won the point.
+  const [title, point] = [INK.frame, INK.ball].map((ground, i) => sign(ground, i ? INK.frame : INK.line, sharp)) as [Sign, Sign]
   const shape = new PlaneGeometry(BOARD.wide, BOARD.high).translate(0, BOARD.high / 2, 0)
-  const board = put(whole, new Mesh(shape, plain('#ffffff', { map: letters, fog: false })), 0, 0, 13)
+  const board = put(whole, new Mesh(shape, plain('#ffffff', { map: title.letters, fog: false })), 0, 0, 13)
+  const over = new Mesh(shape, plain('#ffffff', { map: point.letters, fog: false }))
+  over.position.z = 0.02
+  over.visible = false
+  board.add(over)
 
   const mesh = document.createElement('canvas')
   mesh.width = mesh.height = 64
@@ -134,11 +137,47 @@ export function court(sharp: number): Court {
     whole,
     near,
     board,
-    title(text) {
+    title: title.write,
+    point: point.write,
+    won(share) {
+      over.visible = share > 0
+      // The sheet grows and its letters stay where they are.
+      over.scale.x = Math.max(0.001, share)
+      over.position.x = (-BOARD.wide / 2) * (1 - share)
+      point.letters.repeat.x = share
+    },
+    draw(camera, tall) {
+      for (const line of across) {
+        // A line cut in pieces by the screen is worse than a pale one: it is as wide as a pixel, and paler.
+        const [far, high] = [Math.abs(camera.position.z - line.position.z), camera.position.y]
+        const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(far, high)) / tall
+        const thin = Math.max(1, (1.25 * pixel * Math.hypot(far, high)) / high / WIDE)
+        line.scale.y = thin
+        ;(line.material as Material).opacity = thin ** -0.45
+      }
+    },
+  }
+}
+
+interface Sign {
+  letters: CanvasTexture
+  write(text: string): void
+}
+/** A sheet of the board, with its words as large as they fit. */
+function sign(ground: string, ink: string, sharp: number): Sign {
+  const paper = document.createElement('canvas')
+  paper.width = 2048
+  paper.height = Math.round((2048 * BOARD.high) / BOARD.wide)
+  const letters = new CanvasTexture(paper)
+  letters.colorSpace = SRGBColorSpace
+  letters.anisotropy = sharp
+  return {
+    letters,
+    write(text) {
       const pen = paper.getContext('2d')!
-      pen.fillStyle = INK.frame
+      pen.fillStyle = ground
       pen.fillRect(0, 0, paper.width, paper.height)
-      pen.fillStyle = INK.line
+      pen.fillStyle = ink
       pen.textAlign = 'center'
       pen.fontStretch = 'condensed'
       let size = 250
@@ -152,16 +191,6 @@ export function court(sharp: number): Court {
       const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = box
       pen.fillText(text, paper.width / 2, (paper.height + up - down) / 2)
       letters.needsUpdate = true
-    },
-    draw(camera, tall) {
-      for (const line of across) {
-        // A line cut in pieces by the screen is worse than a pale one: it is as wide as a pixel, and paler.
-        const [far, high] = [Math.abs(camera.position.z - line.position.z), camera.position.y]
-        const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(far, high)) / tall
-        const thin = Math.max(1, (1.25 * pixel * Math.hypot(far, high)) / high / WIDE)
-        line.scale.y = thin
-        ;(line.material as Material).opacity = thin ** -0.45
-      }
     },
   }
 }

@@ -8,7 +8,7 @@ The same instant, as the camera saw it:
 
 ![The court from the stand, with four jointed paper figures, the ball and the line of the rally underneath](docs/img/stand.png)
 
-The page has four points of two professional finals. It uses no footage: the bodies, the court and the path of the ball are drawn from positions.
+The page has seven points of two professional finals. It uses no footage: the bodies, the court and the path of the ball are drawn from positions.
 
 ## How good is it
 
@@ -26,7 +26,7 @@ Everything was learned from the women's final and measured on the **men's final*
 | The same, at the moment of the hit | 28 cm | |
 | The same, without telling it where the players stand | 30 cm | 73 cm solving each shot alone |
 
-The camera is 28 metres from the centre of the court. In the real match the place of the ball is only known when it touches the floor, and that is where it is measured. Everywhere else there is simulation, with the misses of the detector and the holes of the real data copied into it. Nobody marked who hits, so that has no score. The four points of the page were picked by hand. [The report](docs/EVALUATION.md) has the intervals, the other checks and what earlier versions got wrong.
+The camera is 28 metres from the centre of the court. In the real match the place of the ball is only known when it touches the floor, and that is where it is measured. Everywhere else there is simulation, with the misses of the detector and the holes of the real data copied into it. Nobody marked who hits, so that has no score. The seven points of the page were picked by hand. [The report](docs/EVALUATION.md) has the intervals, the other checks and what earlier versions got wrong.
 
 ## What is hard about it
 
@@ -35,7 +35,7 @@ The camera is 28 metres from the centre of the court. In the real match the plac
 - **The data was lying about time.** The labels say 30 frames per second. The ball said otherwise: one frame in six is a copy of the one before. With the copies inside, no speed makes sense.
 - **A body from flat points.** Bones keep their length, feet touch the floor, knees bend one way. That is enough to stand each player up in 3D. One detail costs 38 cm at this distance: an ankle is not on the floor, it is a hand above it.
 - **A simulator that does not flatter.** Its balls have serves, lobs, smashes and a bounce that depends on the spin, and it shares no constant with the solver it judges. The first two versions were too easy, and outside reviews found it.
-- **Seeing through someone's eyes without getting dizzy.** The head follows the ball like a person: it ignores small moves, never turns faster than 120° per second, and looks at the place of the hit before the ball gets there. At the player's own hits the view steps back up to 65 cm, because no screen can show a ball that passes 30 cm from the face.
+- **Seeing through someone's eyes without getting dizzy.** The head follows the ball like a person: it ignores small moves, never turns faster than 120° per second, and looks at the place of the hit before the ball gets there. At the player's own hits the view steps back 65 cm, and up to 90 when the ball is hit behind the shoulder, because no screen can show a ball that passes 30 cm from the face.
 
 ## How it works
 
@@ -57,7 +57,7 @@ Python measures and writes a file. The page reads that file and nothing else. De
 
 ## Run it
 
-The page, with the four points already in the repo:
+The page, with the seven points already in the repo:
 
 ```
 cd web

@@ -128,6 +128,7 @@ export class Figure {
   private readonly tall: number
   private readonly right: boolean
   private chosen = false
+  private lit = false
   private seen = true
   private own = false
 
@@ -329,14 +330,21 @@ export class Figure {
   /** Yellow while somebody is about to choose this player. */
   point(on: boolean): void {
     this.chosen = on
-    this.sketch.paint(on, this.seen)
+    this.sketch.paint(on || this.lit, this.seen)
+  }
+
+  /** And when the moment is theirs: the serve, or the point. */
+  shine(on: boolean): void {
+    if (on === this.lit) return
+    this.lit = on
+    this.sketch.paint(this.chosen || on, this.seen)
   }
 
   /** The camera loses a player for a moment: what is drawn then is where it was last, and it shows. */
   fade(seen: boolean): void {
     if (seen === this.seen) return
     this.seen = seen
-    this.sketch.paint(this.chosen, seen)
+    this.sketch.paint(this.chosen || this.lit, seen)
     this.group.traverse((o) => {
       if (!(o instanceof Mesh) || o === this.sketch.mesh || o.parent === this.arm) return
       o.material.transparent = !seen || o === this.band

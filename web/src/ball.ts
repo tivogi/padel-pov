@@ -4,7 +4,7 @@ import {
   type MeshBasicMaterial, type PerspectiveCamera, PlaneGeometry, RingGeometry, SphereGeometry, Vector3,
 } from 'three'
 import { INK, plain, see } from './colour.ts'
-import type { Point, Surface, Vec } from './point.ts'
+import { material, type Point, type Surface } from './point.ts'
 
 const RADIUS = 0.0325
 const LEAST = 13 // pixels: the ball must never get lost
@@ -20,8 +20,6 @@ export class Ball {
   private readonly ribbon = new Float32Array(TRAIL * 6)
   private readonly dots = new InstancedMesh(new CircleGeometry(1, 14), plain(INK.ball), DOTS)
   private readonly marks: Mark[] = []
-  /** Where the point ends for the ball: the net can stop it before the last picture. */
-  private last = { time: Infinity, at: [0, 0, 0] as Vec }
 
   constructor() {
     const shape = new BufferGeometry()
@@ -49,20 +47,13 @@ export class Ball {
     this.marks.length = 0
     for (const b of point.file.bounces) this.marks.push(...touch(b.surface, new Vector3(...b.at), b.time))
     for (const h of point.file.hits) this.marks.push(contact(new Vector3(...h.at), h.time))
-    const { path, every } = point.file.ball
-    const end = path.findLastIndex((p) => p)
-    this.last = { time: end / every / point.file.fps, at: path[end]! }
-    if (point.file.ending.how === 'net') {
-      // It stays on the side of who hit it.
-      const side = Math.sign(point.file.hits.at(-1)!.at[2])
-      this.last.at = [this.last.at[0], this.last.at[1], side * Math.max(RADIUS + 0.01, side * this.last.at[2])]
-      this.marks.push(stopped(new Vector3(...this.last.at), this.last.time))
-    }
+    const net = point.file.ending.how === 'net' && point.ball(point.decided)
+    if (net) this.marks.push(ring(new Vector3(...net), point.decided, (m) => m.rotation.set(0, 0, 0), 0.4, 0.7, INK.line))
     for (const m of this.marks) this.group.add(m.mesh)
   }
 
   draw(point: Point, time: number, camera: PerspectiveCamera, tall: number, flesh: number): void {
-    const here = time >= this.last.time ? this.last.at : point.ball(time)
+    const here = point.ball(time)
     this.group.visible = !!here
     if (!here) return
     const at = new Vector3(...here)
@@ -149,7 +140,7 @@ function ring(at: Vector3, time: number, turn: (m: Mesh, c: PerspectiveCamera) =
   }
 }
 
-/** A ring on the turf; on the glass, a ring and a line of light that runs along the pane. */
+/** A ring on the turf and on the mesh; on the glass, two and a line of light that runs along the pane. */
 function touch(surface: Surface, at: Vector3, time: number): Mark[] {
   if (surface === 'floor') {
     const spot = at.clone().setY(0.014)
@@ -160,6 +151,7 @@ function touch(surface: Surface, at: Vector3, time: number): Mark[] {
   const spot = at.clone()
   if (sideways) spot.x = Math.sign(at.x) * 4.985
   else spot.z = Math.sign(at.z) * 9.985
+  if (material(surface, [at.x, at.y, at.z]) === 'mesh') return [ring(spot, time, (m) => m.rotation.set(0, turn, 0), 0.4, 0.5, INK.line)]
   const streak = new Mesh(new PlaneGeometry(1, 0.03), see(INK.line, 1))
   streak.position.copy(spot)
   streak.rotation.y = turn
@@ -177,15 +169,6 @@ function touch(surface: Surface, at: Vector3, time: number): Mark[] {
       },
     },
   ]
-}
-
-/** The net keeps the ball: a ring that does not go away, because nothing comes after it. */
-function stopped(at: Vector3, time: number): Mark {
-  const mark = ring(at, time, (m) => m.rotation.set(0, 0, 0), 0.26, Infinity, INK.line)
-  return { ...mark, grow: () => {
-    mark.mesh.scale.setScalar(0.2)
-    ;(mark.mesh.material as MeshBasicMaterial).opacity = 0.9
-  } }
 }
 
 const contact = (at: Vector3, time: number) =>

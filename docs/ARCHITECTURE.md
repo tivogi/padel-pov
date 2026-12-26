@@ -39,6 +39,7 @@ Vision runs once, offline. The viewer is a static page that knows nothing about 
 | `strokes.py` | Names each stroke | Decide if there was one |
 | `arcs.py` | Solves one flight of the ball between two hits | Pretend it was measured |
 | `chain.py` | Joins all the shots of a point and solves them together, starting from `arcs.py` | Accept a gap at a hit |
+| `margins.py` | The server's bounce before the point, and the ball that goes on after it | Take part in what is measured |
 | `bodies.py` | Gives depth to the joints of each player | Move a joint away from what the camera saw |
 | `physics.py` | Simulates balls with their own air, bounces and spin, only to check the solvers | Share constants or code with them |
 | `rally.py` | Writes one point as the contract says, and refuses a broken one | Draw |
@@ -50,7 +51,8 @@ Vision runs once, offline. The viewer is a static page that knows nothing about 
 | `gaze.ts` | Decides where the eyes look, for the whole point, beforehand | Know about the scene |
 | `rally.ts` | The line of time: the zigzag, and which names fit | Touch the page |
 | `court.ts`, `figure.ts`, `ball.ts`, `stage.ts` | The scene, the camera and the flight | Know any rule of padel |
-| `sound.ts` | Hits and bounces, made on the spot, from where they happen | Play before being asked |
+| `impact.ts` | How each blow sounds, sample by sample: glass, racket, floor, mesh, net, people | Know when it happens |
+| `sound.ts` | Which blow sounds when, and from where | Play before being asked |
 | `copy.ts` | Every word, in Spanish and English | |
 | `main.ts` | Joins them: clock, buttons, keyboard, states | Calculate |
 
@@ -72,11 +74,13 @@ Joints are known in the image. Their depth comes from what is true of any body: 
 
 The place comes from the head of that body, never lower than 1.32 metres. The direction is **not** measured, and the page says so. `gaze.ts` knows the whole point in advance, so it can follow the ball like a person and stay comfortable: it ignores small moves, turns at most 120° per second, and looks at the place of the next hit just before it happens.
 
-At the player's own hits the view gives up some exactness to stay watchable. A ball that passes 30 centimetres from the face leaves any screen, so for about half a second before and after the view steps back up to 65 centimetres from the eyes, and the racket is moved up to 40 so that it meets the ball. A test projects the ball at every own hit of the four points, on five shapes of screen: it is always inside the picture.
+At the player's own hits the view gives up some exactness to stay watchable. A ball that passes 30 centimetres from the face leaves any screen, so for about half a second before and after the view steps back 65 centimetres from the eyes, up to 90 when the ball is hit behind the shoulder, and the racket is moved up to 40 so that it meets the ball. A test projects the ball at every own hit of the seven points, on five shapes of screen: it is always inside the picture.
 
 ## Contract
 
-[`match.schema.json`](../contracts/match.schema.json) has the frame rate, the camera, four players with feet, eyes and joints in space, the path of the ball (always estimated), the frames in which the ball was visible, the hits, the bounces and how the point ends: the net stopped the ball, it was good and nobody answered, it went out, or the camera did not see enough. The pair that wins is worked out from that. Missing instants are `null`, never repeated values. The four points in [`web/public/points`](../web/public/points) follow it, and `rally.py` refuses to write one that does not.
+[`match.schema.json`](../contracts/match.schema.json) has the frame rate, the camera, four players with feet, eyes and joints in space, the path of the ball (always estimated), the frames in which the ball was visible, the hits, the bounces and how and when the point ends: the net stopped the ball, it was good and nobody answered, it went out, or the camera did not see enough. The pair that wins is worked out from that. Missing instants are `null`, never repeated values.
+
+A file begins before the serve, as far back as the labels go, and lasts 2.5 seconds after the point is decided ([ADR 0012](adr/0012-around-the-point.md)). `ball.from` says what each stretch of the path comes from: the marks at the depth of the server, the flights solved together, or physics alone after the last one. The seven points in [`web/public/points`](../web/public/points) follow it, and `rally.py` refuses to write one that does not.
 
 ## What can go wrong
 
@@ -84,10 +88,11 @@ At the player's own hits the view gives up some exactness to stay watchable. A b
 |---|---|
 | Two players cross | The track keeps its colour and position; if there is doubt, it is cut and marked |
 | The ball disappears against the glass | The gap is marked and only a short arc is estimated |
-| The video cuts to another camera | The point ends there |
+| The video cuts to another camera | The point ends there. If it was already decided, the ball goes on alone, calculated |
 | The browser has no 3D, or the point does not load | The page says it, with a picture or a button to try again |
 | The last flight would be impossible: under the net, or faster after a bounce | The point is not published |
-| After the last bounce the marks of the bodies jump | The point is cut there: it was over |
+| After the point the marks of a body jump | That body is `null` from there on |
+| The solver loses a hit and calls the point too early | The marks after the last hit do not agree with a ball that nobody touches, or people marked one more stroke: the point is not published |
 | A bounce at the very end of a shot | It is not proposed: without frames after it, it cannot be told from noise |
 | The published clock is wrong | Repeated frames are found by the movement itself, point by point |
 
@@ -108,5 +113,6 @@ No footage is stored or published: only positions, with the credit of the data. 
 
 - One camera cannot measure height. In the real match a covered bounce is found 13 cm away from where it was, typically. In simulation the ball is 16 cm off along the path and 28 at the hits, and one time in ten more than 86.
 - The solver takes the side walls as glass. Most of them are wire mesh, where a ball bounces in odd ways.
+- After the point the ball is calculated. How it rolls and how the net gives it back are assumed.
 - The direction of the eyes is assumed, and the depth of the limbs is an estimate.
 - Two matches from one tournament and one camera.

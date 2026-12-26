@@ -12,7 +12,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 </head>
-<body data-view="stand" data-state="loading">
+<body class="unheard" data-view="stand" data-state="loading">
 <main>
   <h1 class="unseen" data-t="title"></h1>
   <header>
@@ -32,6 +32,7 @@
     <canvas id="court" aria-hidden="true"></canvas>
     <div id="cut" aria-hidden="true"></div>
     <div id="tags" role="group"></div>
+    <div id="call" aria-hidden="true"><p></p></div>
     <p id="notice" role="status"></p>
   </div>
   <section id="desk">
@@ -46,13 +47,14 @@
       </div>
       <div class="extras">
         <button type="button" id="slow" aria-pressed="false" data-t="slow"></button>
-        <button type="button" id="sound" aria-pressed="false" data-t="sound"></button>
+        <button type="button" id="sound" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.2h3.8L12 5v14l-5.2-4.2H3z"/><path class="waves" d="M15 8.8a4.6 4.6 0 0 1 0 6.4M17.6 6a8.4 8.4 0 0 1 0 12"/><path class="none" d="M15.4 9.4l5.2 5.2M20.6 9.4l-5.2 5.2"/></svg><span data-t="sound"></span></button>
       </div>
     </div>
     <div class="rally">
       <button type="button" id="play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="sign" d=""/></svg></button>
-      <div class="line">
+      <div class="line" id="line">
         <svg id="zigzag" aria-hidden="true" preserveAspectRatio="none"></svg>
+        <div class="quiet" aria-hidden="true"></div>
         <div id="hits" aria-hidden="true"></div>
         <input type="range" id="time" min="0" step="0.04" value="0">
       </div>

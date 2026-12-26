@@ -52,7 +52,7 @@ describe.each(points)('%s', (_name, point) => {
     gazes.forEach((g, i) => {
       const head = gaze(point, i, true).eyes
       g.eyes.forEach((e, k) => {
-        expect(between(e, head[k]!)).toBeLessThan(0.08 + 0.65 * g.near[k]!)
+        expect(between(e, head[k]!)).toBeLessThan(0.08 + 0.9 * g.near[k]!)
         expect(Math.abs(e[0])).toBeLessThan(4.9)
         expect(Math.abs(e[2])).toBeLessThan(9.9)
       })

@@ -9,13 +9,14 @@ import { createRequire } from 'node:module'
 import type { Browser, BrowserContextOptions, Page } from 'playwright-core'
 import { COPY } from '../src/copy.ts'
 import { check, Point, type PointFile } from '../src/point.ts'
-import { story, winners } from '../src/story.ts'
+import { score } from '../src/sound.ts'
+import { POINTS, story, winners } from '../src/story.ts'
 import { each, HOME, open } from './open.ts'
 
-const POINTS = ['men-1', 'women-1', 'women-2', 'men-2']
 const read = (name: string) => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'))
 const file = (name: string): PointFile => check(read(`../public/points/${name}.json`))
-const first = file('men-1')
+const first = new Point(file(POINTS[0]!))
+const decided = (name: string) => new Point(file(name)).decided
 const evidence = read('../../docs/evaluation.json')
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8')
 
@@ -79,7 +80,7 @@ const wrong = (page: Page, scrolls = false) =>
     if (root.scrollWidth > innerWidth) out.push('scrolls sideways')
     if (!scrolls && root.scrollHeight > innerHeight) out.push(`the page is ${root.scrollHeight - innerHeight} pixels too tall`)
     const bottom = scrolls ? root.scrollHeight : innerHeight
-    const shown = [...document.querySelectorAll<HTMLElement>('button, select, #picked, #who, #fact, #time, .flag')].filter((e) => {
+    const shown = [...document.querySelectorAll<HTMLElement>('button, select, #picked, #who, #fact, #time, .flag, #call p')].filter((e) => {
       const s = getComputedStyle(e)
       return s.visibility === 'visible' && e.getClientRects().length > 0 && !e.closest('dialog') && (e.textContent !== '' || e.id === 'time')
     })
@@ -102,27 +103,140 @@ const wrong = (page: Page, scrolls = false) =>
 
 const checks: Record<string, (browser: Browser) => Promise<string>> = {
   async 'the point plays, can be stopped, says who wins and does not start again alone'(browser) {
-    const from = first.hits.at(-1)!.time
+    const from = first.file.hits.at(-1)!.time
     const { page, errors, asked } = await visit(browser, `?l=es&t=${from}`, { viewport: { width: 640, height: 480 } })
-    await page.waitForFunction((t) => Number((document.querySelector('#time') as HTMLInputElement).value) > t, from + 0.1)
+    await page.waitForFunction((t) => Number((document.querySelector('#time') as HTMLInputElement).value) > t, from + 0.1, { timeout: 60_000 })
     await page.keyboard.press(' ')
     const stopped = await time(page)
     await page.waitForTimeout(250)
     assert.equal(await time(page), stopped)
     await page.click('#play')
-    await page.waitForFunction(() => document.querySelector('#play')!.ariaLabel === 'Ver de nuevo', null, { timeout: 30_000 })
+    await page.waitForFunction(() => document.querySelector('#play')!.ariaLabel === 'Ver de nuevo', null, { timeout: 60_000 })
     const end = await time(page)
     await page.waitForTimeout(400)
     assert.equal(await time(page), end)
-    assert.equal(await text(page, 'fact'), COPY.es.end(first.ending.how, winners(first), false))
+    assert.ok(Math.abs(end - first.end) < 0.02 && end > first.decided + 1.5, 'the ball goes on after the point')
+    const said = await page.locator('#fact span').allTextContents()
+    assert.deepEqual(said, [COPY.es.pointTo(winners(first.file), false), COPY.es.why[first.file.ending.how], COPY.es.free])
     assert.deepEqual([errors, asked], [[], []])
-    return `stops at ${end} s: ${await text(page, 'fact')}`
+    return `stops at ${end} s: ${said.join(' ')}`
+  },
+
+  async 'it presents who serves with the first picture still, and then plays from before the serve'(browser) {
+    const { page } = await visit(browser, '?l=es&eyes=3', { viewport: { width: 640, height: 480 } })
+    const server = first.file.hits[0]!.player + 1
+    const says = COPY.es.serves(server, false)
+    const seen = await page.evaluate((says) => new Promise<{ held: number; board: string }>((done) => {
+      const from = performance.now()
+      let board = ''
+      const look = () => {
+        if (Number((document.querySelector('#time') as HTMLInputElement).value) > 0) return done({ held: performance.now() - from, board })
+        const call = document.querySelector<HTMLElement>('#call')!
+        if (Number(call.style.getPropertyValue('--news')) === 1 && document.querySelector('#fact')!.textContent!.startsWith(says)) board = call.textContent!
+        requestAnimationFrame(look)
+      }
+      look()
+    }), says)
+    assert.ok(seen.held > 700, `the first picture waits: ${seen.held} ms`)
+    assert.equal(seen.board, says)
+    await page.waitForFunction((t) => Number((document.querySelector('#time') as HTMLInputElement).value) > t, first.serve + 0.1, { timeout: 30_000 })
+    await page.keyboard.press(' ')
+    await page.waitForFunction(() => /^Saque/.test(document.querySelector('#fact')!.textContent!))
+    assert.equal(await page.locator('#call').evaluate((e) => e.style.getPropertyValue('--news')), '0')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('0')
+    await landed(page, 'stand')
+    await frames(page)
+    assert.deepEqual(await page.locator('.tag').evaluateAll((all) => all.map((t) => t.classList.contains('lit'))), [1, 2, 3, 4].map((n) => n === server))
+    return `${says}, ${first.serve.toFixed(1)} s before`
+  },
+
+  async 'when the point is won the board says whose it is, from the stand and from the eyes, and takes it back'(browser) {
+    for (const name of ['men-1', 'women-1']) {
+      const p = file(name)
+      const board = COPY.es.pointTo(winners(p), name.startsWith('women'))
+      const { page, errors } = await visit(browser, `?l=es&still&point=${name}&t=${(decided(name) - 0.1).toFixed(2)}`)
+      const now = () => page.evaluate(() => {
+        const call = document.querySelector<HTMLElement>('#call')!
+        return {
+          says: call.textContent, news: Number(call.style.getPropertyValue('--news')), visibility: getComputedStyle(call).visibility,
+          lit: [...document.querySelectorAll('.tag')].flatMap((t, i) => (t.classList.contains('lit') ? [i + 1] : [])),
+        }
+      })
+      const before = await count(page, BALL)
+      const quiet = await now()
+      assert.deepEqual([quiet.news, quiet.lit], [0, []])
+      await page.keyboard.press('ArrowRight')
+      await frames(page)
+      const stand = await now()
+      assert.deepEqual([stand.news, stand.lit, stand.visibility], [1, winners(p), 'hidden'])
+      const after = await count(page, BALL)
+      assert.ok(after > before + 15_000, `the board of the court turns yellow: ${before} to ${after}`)
+      assert.equal(await page.locator('#hits .now em').innerText(), 'Punto')
+      await page.keyboard.press(String([1, 2, 3, 4].find((n) => !winners(p).includes(n))!))
+      await frames(page)
+      const eyes = await now()
+      assert.deepEqual([eyes.says, eyes.news, eyes.visibility], [board, 1, 'visible'])
+      assert.deepEqual(await wrong(page), [])
+      await page.keyboard.press('ArrowLeft')
+      await frames(page)
+      const back = await now()
+      assert.deepEqual([back.news, back.lit], [0, []])
+      assert.deepEqual(errors, [])
+      await page.context().close()
+    }
+    return COPY.es.pointTo(winners(first.file), false)
+  },
+
+  async 'silent until somebody asks, and then every hit and bounce sounds'(browser) {
+    interface Heard {
+      contexts: number
+      sounds: number
+    }
+    const spy = () => {
+      const heard: Heard = { contexts: 0, sounds: 0 }
+      Object.assign(window, { heard })
+      const Real = AudioContext
+      window.AudioContext = class extends Real {
+        constructor() {
+          super()
+          heard.contexts++
+        }
+      }
+      const { start } = AudioBufferSourceNode.prototype
+      AudioBufferSourceNode.prototype.start = function (...all) {
+        if (!this.loop) heard.sounds++
+        start.apply(this, all)
+      }
+    }
+    const from = first.file.hits[2]!.time
+    const { page, errors } = await visit(browser, `?l=es&eyes=2&t=${from.toFixed(2)}`, { viewport: { width: 640, height: 480 } }, (p) => p.addInitScript(spy))
+    const heard = () => page.evaluate(() => (window as unknown as { heard: Heard }).heard)
+    const calls = () => page.locator('#sound').evaluate((e) => getComputedStyle(e).boxShadow !== 'none')
+    assert.ok(await calls(), 'in the eyes the button asks to be pressed')
+    await page.waitForFunction((t) => Number((document.querySelector('#time') as HTMLInputElement).value) > t, from + 0.2, { timeout: 30_000 })
+    assert.deepEqual(await heard(), { contexts: 0, sounds: 0 })
+    await page.keyboard.press('m')
+    await page.waitForFunction(() => document.querySelector('#sound')!.getAttribute('aria-pressed') === 'true')
+    assert.ok(!(await calls()), 'and once is enough')
+    const asked = await time(page)
+    await page.waitForFunction(() => document.querySelector('#play')!.ariaLabel === 'Ver de nuevo', null, { timeout: 90_000 })
+    const wanted = score(first).filter((c) => c.time > asked + 0.1).length
+    const { contexts, sounds } = await heard()
+    assert.equal(contexts, 1)
+    // Two more are the applause, and one can be in the tenth of a second of the press.
+    assert.ok(sounds >= wanted + 2 && sounds <= wanted + 3, `${sounds} sounds for ${wanted} blows`)
+    await page.keyboard.press('m')
+    await page.waitForFunction(() => document.querySelector('#sound')!.getAttribute('aria-pressed') === 'false')
+    assert.deepEqual(errors, [])
+    return `${wanted} blows and the applause`
   },
 
   async 'the ball never gets lost from the stand, and no label covers it'(browser) {
     const { page } = await visit(browser)
     let least = Number.POSITIVE_INFINITY
-    for (let t = 0.4; t < 6.8; t += 0.8) {
+    for (let t = first.serve + 0.1; t < first.end; t += 0.8) {
       await page.locator('#time').evaluate((e, t) => {
         ;(e as HTMLInputElement).value = String(t)
         e.dispatchEvent(new Event('input'))
@@ -184,7 +298,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
 
   async 'the whole replay works from the keyboard'(browser) {
     const { page } = await visit(browser)
-    for (const hit of first.hits.filter((h) => h.time > 0.02).slice(0, 3)) {
+    for (const hit of first.file.hits.slice(0, 4)) {
       await page.keyboard.press('ArrowRight')
       await frames(page)
       assert.ok(Math.abs((await time(page)) - hit.time) < 0.03, `hit at ${hit.time}`)
@@ -233,7 +347,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     const looks = new Set<number>()
     for (const p of POINTS) {
       await page.selectOption('#points', p)
-      await page.waitForFunction((n) => document.querySelectorAll('#hits span').length === n, file(p).hits.length)
+      await page.waitForFunction((n) => document.querySelectorAll('#hits span').length === n, file(p).hits.length + 1)
       for (const n of ['1', '2', '3', '4']) {
         await page.locator('#play').focus()
         await page.keyboard.press(n)
@@ -336,8 +450,10 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
       const t = COPY[l]
       const long = (all: string[]) => all.reduce((a, b) => (b.length > a.length ? b : a))
       const hit = long(files.flatMap(([w, p]) => p.file.hits.map((h, i) => t.hit(h.stroke, h.player + 1, w, p.speed(i)))))
-      return [[hit, long([t.lost(true), t.lost(false), t.hidden])], ...files.map(([w, p]) => [t.end(p.file.ending.how, winners(p.file), w)])]
+      // As the page puts them: when the point is won, first whose it is, only for the ear, and then why.
+      return [[hit, long([t.lost(true), t.lost(false), t.hidden, t.free])], ['', long(Object.values(t.why)), long([t.lost(true), t.lost(false), t.free])]]
     }
+    const over = decided('women-1') + 0.6
     await each(sizes, 3, async ([width, height]) => {
       const { page } = await visit(browser, '?l=es&still&point=women-1&t=0.16', { viewport: { width, height } })
       await page.evaluate(() => document.fonts.ready)
@@ -347,7 +463,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
         for (const [key, where] of [['0', 'stand'], ['3', 'eyes']] as const) {
           await page.locator('#play').focus()
           await page.keyboard.press(key)
-          for (const t of [0.16, 2.4]) {
+          for (const t of [0.16, 3.2, over]) {
             await page.locator('#time').evaluate((e, t) => {
               ;(e as HTMLInputElement).value = String(t)
               e.dispatchEvent(new Event('input'))
@@ -358,10 +474,12 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
           for (const says of longest(l)) {
             courts.add(await page.evaluate((says) => {
               const fact = document.querySelector('#fact')!
-              const was = [...fact.childNodes]
-              fact.replaceChildren(...says.map((s) => Object.assign(document.createElement('span'), { textContent: s })))
+              const [was, name] = [[...fact.childNodes], fact.className]
+              fact.className = says[0] ? '' : 'won'
+              fact.replaceChildren(...says.map((s) => Object.assign(document.createElement('span'), { textContent: s, className: s ? '' : 'unseen' })))
               const { height } = document.querySelector('#scene')!.getBoundingClientRect()
               fact.replaceChildren(...was)
+              fact.className = name
               return height
             }, says))
           }
@@ -380,7 +498,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
       const context = await browser.newContext({ viewport: { width, height } })
       const page = await context.newPage()
       await (await context.newCDPSession(page)).send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } })
-      await page.goto(`${HOME}?l=${l}&still&point=women-1&t=0.16`)
+      await page.goto(`${HOME}?l=${l}&still&point=women-1&t=${(decided('women-1') + 0.6).toFixed(2)}`)
       await page.waitForSelector('body[data-state=ready]', { timeout: 60_000 })
       await page.evaluate(() => document.fonts.ready)
       assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), '32px')

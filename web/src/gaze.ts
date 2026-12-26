@@ -19,7 +19,7 @@ const HIGHEST = 26
 const FLOOR = 1.32 // metres: nobody plays from the ground
 /** Around one's own hit: how long the eyes stay on the place, and what they may do to see it. */
 export const HOLD = { before: 0.1, after: 0.03 } // seconds
-const REACH = { yaw: 120, up: 62, down: -58, back: 0.65, comes: 0.55, goes: 0.5 }
+const REACH = { yaw: 120, up: 62, down: -58, back: [0.65, 0.78, 0.9], comes: 0.55, goes: 0.5 }
 const EYE = 0.07 // metres from the middle of the head to the eyes
 const INSIDE = { x: 4.8, z: 9.8 } // the glass is at 5 and 10
 
@@ -47,7 +47,7 @@ export function gaze(point: Point, player: number, still = false): Gaze {
 
   const yaw: number[] = []
   const pitch: number[] = []
-  let last = point.ball(0) ?? [0, 1, 0]
+  let last = point.aim(0)
   for (let i = 0; i < count; i++) {
     const ball = point.ball(Math.min(point.end, i / RATE + AHEAD)) ?? last
     last = ball
@@ -61,25 +61,30 @@ export function gaze(point: Point, player: number, still = false): Gaze {
   }
 
   const own = point.file.hits.filter((h) => h.player === player).map((h) => h.time)
-  const near = none.map((_, i) =>
-    Math.max(0, ...own.map((t) => {
-      const late = i / RATE - t
-      return ease(late < -HOLD.before ? 1 + (late + HOLD.before) / REACH.comes : 1 - (late - HOLD.after) / REACH.goes)
+  const spots = own.map((time) => ({ time, ...meet(point, eyes, away, time) }))
+  /** How much of a hit there is at each moment, times something of that hit. */
+  const around = (of: (s: (typeof spots)[number]) => number) => none.map((_, i) =>
+    Math.max(0, ...spots.map((s) => {
+      const late = i / RATE - s.time
+      return of(s) * ease(late < -HOLD.before ? 1 + (late + HOLD.before) / REACH.comes : 1 - (late - HOLD.after) / REACH.goes)
     })),
   )
-  const spots = own.map((time) => ({ time, ...meet(point, eyes, away, time) }))
+  const [near, back] = [around(() => 1), around((s) => s.back)]
   const go = (track: number[], margin: number, k: 'yaw' | 'pitch', speed: number) =>
     soften(visit(calm(track, margin, speed), spots.map((s) => ({ time: s.time, at: s[k] })), speed), 0.05)
   const [turns, tilts] = [go(yaw, STILL.yaw, 'yaw', SPEED), go(pitch, STILL.pitch, 'pitch', SPEED * 0.75)]
-  return { eyes: eyes.map((e, i) => step(e, turns[i]!, away, near[i]!)), yaw: turns, pitch: tilts, near, away }
+  return { eyes: eyes.map((e, i) => step(e, turns[i]!, away, back[i]!)), yaw: turns, pitch: tilts, near, away }
 }
 
-/** What the camera of the page does with a gaze. `half` is the tangent of half the vertical angle. */
-export function look(g: Gaze, time: number, shape: number): { eye: Vec; way: Vec; half: number } {
+/**
+ * What the camera of the page does with a gaze. `half` is the tangent of half the vertical angle. `settled` goes from
+ * 0 to 1 while the first picture is held still: the eyes come from the net to whoever serves.
+ */
+export function look(g: Gaze, time: number, shape: number, settled = 1): { eye: Vec; way: Vec; half: number } {
   const f = clamp(time * RATE, 0, g.eyes.length - 1)
   const [a, b] = [g.eyes[Math.floor(f)]!, g.eyes[Math.ceil(f)]!]
   const eye = a.map((v, k) => v + (b[k]! - v) * (f % 1)) as Vec
-  return { eye, way: way(at(g.yaw, time), at(g.pitch, time), g.away), half: lens(shape, at(g.near, time)) }
+  return { eye, way: way(at(g.yaw, time) * ease(settled), at(g.pitch, time) * ease(settled), g.away), half: lens(shape, at(g.near, time)) }
 }
 
 /**
@@ -109,33 +114,40 @@ function way(yaw: number, pitch: number, away: number): Vec {
 }
 
 /** The eyes are in front of the head; around one's own hit the view is a step behind it, without crossing the glass. */
-function step(head: Vec, yaw: number, away: number, near: number): Vec {
+function step(head: Vec, yaw: number, away: number, back: number): Vec {
   const [x, , z] = way(yaw, 0, away)
-  const k = EYE - near * REACH.back
+  const k = EYE - back
   return [clamp(head[0] + x * k, -INSIDE.x, INSIDE.x), head[1], clamp(head[2] + z * k, -INSIDE.z, INSIDE.z)]
 }
 
-/** The look that keeps the ball best inside the frame while it arrives, on a wide screen and on a phone. */
-function meet(point: Point, eyes: Vec[], away: 1 | -1, time: number): { yaw: number; pitch: number } {
+/**
+ * The look that keeps the ball best inside the frame while it arrives, on a wide screen and on a phone, and how far
+ * back it has to be. A ball that is hit behind the shoulder needs a longer step than the others.
+ */
+function meet(point: Point, eyes: Vec[], away: 1 | -1, time: number): { yaw: number; pitch: number; back: number } {
   const moments = [0, 0.02, 0.04, 0.06, 0.08, HOLD.before].flatMap((early) => {
     const t = Math.max(0, time - early)
     const ball = point.ball(t)
     return ball ? [{ ball, head: eyes[Math.round(t * RATE)]!, weight: 1.1 - early * 1.2 }] : []
   })
-  let best = { yaw: 0, pitch: 0, cost: Infinity }
-  for (let yaw = -REACH.yaw; yaw <= REACH.yaw; yaw += 3)
-    for (let pitch = REACH.down; pitch <= REACH.up; pitch += 4) {
-      let worst = 0
-      for (const { ball, head, weight } of moments)
-        for (const shape of [16 / 9, 0.75]) {
-          const p = project(ball, { eye: step(head, yaw, away, 1), way: way(yaw, pitch, away), half: lens(shape, 1) }, shape)
-          // The menu of the page is over the top of the picture.
-          worst = Math.max(worst, Math.abs(p.x) * weight, -p.y * weight, p.y * 1.4 * weight)
-        }
-      // Among the looks that see it well, the one that turns the head less.
-      const cost = Math.max(worst, 0.6) + (Math.abs(yaw) / 90) ** 2 * 0.12 + (pitch / 60) ** 2 * 0.12
-      if (cost < best.cost) best = { yaw, pitch, cost }
-    }
+  let best = { yaw: 0, pitch: 0, back: 0, cost: Infinity, worst: Infinity }
+  for (const back of REACH.back) {
+    if (best.worst < 1) break
+    best.cost = Infinity
+    for (let yaw = -REACH.yaw; yaw <= REACH.yaw; yaw += 3)
+      for (let pitch = REACH.down; pitch <= REACH.up; pitch += 4) {
+        let worst = 0
+        for (const { ball, head, weight } of moments)
+          for (const shape of [16 / 9, 0.75]) {
+            const p = project(ball, { eye: step(head, yaw, away, back), way: way(yaw, pitch, away), half: lens(shape, 1) }, shape)
+            // The menu of the page is over the top of the picture.
+            worst = Math.max(worst, Math.abs(p.x) * weight, -p.y * weight, p.y * 1.4 * weight)
+          }
+        // Among the looks that see it well, the one that turns the head less.
+        const cost = Math.max(worst, 0.6) + (Math.abs(yaw) / 90) ** 2 * 0.12 + (pitch / 60) ** 2 * 0.12
+        if (cost < best.cost) best = { yaw, pitch, back, cost, worst }
+      }
+  }
   return best
 }
 

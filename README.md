@@ -2,11 +2,13 @@
 
 A real padel point, filmed by one camera, rebuilt in 3D. Press a player and live it through their eyes.
 
-![Through the eyes of player 4: a smash comes over the net and their partner stretches for it](docs/img/eyes.png)
+[![The camera leaves the stand, flies into the eyes of player 4 and stays there while the point goes on](docs/img/eyes.gif)](docs/video/padel-pov.mp4)
 
-The same instant, as the camera saw it:
+[Watch the video](docs/video/padel-pov.mp4), 26 seconds with sound.
 
-![The court from the stand, with four jointed paper figures, the ball and the line of the rally underneath](docs/img/stand.png)
+| Through the eyes of player 4 | The same instant, as the camera saw it |
+|---|---|
+| ![A smash comes over the net and their partner stretches for it](docs/img/eyes.png) | ![The court from the stand, with four jointed paper figures, the ball and the line of the rally underneath](docs/img/stand.png) |
 
 The page has seven points of two professional finals. It uses no footage: the bodies, the court and the path of the ball are drawn from positions.
 

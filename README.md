@@ -2,6 +2,8 @@
 
 A real padel point, filmed by one camera, rebuilt in 3D. Press a player and live it through their eyes.
 
+**[Step onto the court](https://tivogi.github.io/padel-pov/)** in your browser. There is nothing to install.
+
 ![The camera leaves the stand, flies into the eyes of player 4 and stays there while the point goes on](docs/img/eyes.gif)
 
 The whole story, 26 seconds with sound.

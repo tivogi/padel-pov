@@ -47,7 +47,7 @@ uv run tools/figure.py              # models the body again
 
 ## Done means
 
-`node check.mjs` ends in "Everything passed", and you show its last lines. `node check.mjs vision` runs one part. It is what CI runs. Tests, lint and types pass; the page passes `npm run e2e` in both languages; it holds 60 frames per second on a normal computer.
+`node check.mjs` ends in "Everything passed", and you show its last lines. `node check.mjs vision` runs one part. It is what CI runs. A push to `main` that passes all of it is published at https://tivogi.github.io/padel-pov/. Tests, lint and types pass; the page passes `npm run e2e` in both languages; it holds 60 frames per second on a normal computer.
 
 Before committing, `.claude/agents/reviewer.md` reads the change in a new session: whoever wrote it is the worst judge of it.
 

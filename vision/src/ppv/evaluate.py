@@ -100,7 +100,7 @@ def measure(data: Prepared, scores: np.ndarray, named: tuple[np.ndarray, np.ndar
     marked = data.match.hits
     found = hits.decode(scores, data.scene)
     loose = hits.decode(scores, data.scene, hits.Rules(same_side=0.0))
-    rule = hits.simple_rule(data.players, data.scene, REACH, TURN)
+    rule = hits.simple_rule(data.players, REACH, TURN)
     kind = np.array([STROKES.index(h.stroke) for h in marked])
     calls = named[1].argmax(1)
     matched, _ = hits.pair_up(found, marked)
@@ -108,7 +108,7 @@ def measure(data: Prepared, scores: np.ndarray, named: tuple[np.ndarray, np.ndar
     centres = [
         abs(found[i].frame - (marked[j].first + marked[j].last) / 2) for j, i in matched.items()
     ]
-    lost = {j for j in hits.pair_up(loose, marked)[0]} - set(matched)
+    lost = set(hits.pair_up(loose, marked)[0]) - set(matched)
     rally.remember(data.match.name, found, named[1])
     return {
         "hits": hits.f1(found, marked) | {"interval": interval(found, data)},

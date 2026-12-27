@@ -7,7 +7,7 @@
  */
 import type { Vec } from './point.ts'
 
-export type Matter = 'racket' | 'glass' | 'mesh' | 'floor' | 'net'
+type Matter = 'racket' | 'glass' | 'mesh' | 'floor' | 'net'
 export interface Blow {
   matter: Matter
   /** Metres per second at which the ball arrives, or leaves a racket. */
@@ -23,7 +23,7 @@ interface Mode {
 }
 
 /** Always the same numbers for the same seed: a point sounds the same twice, and no two hits sound alike. */
-export function dice(seed: number): () => number {
+function dice(seed: number): () => number {
   let s = (Math.imul(seed + 1, 2654435761) >>> 0) || 1
   return () => {
     s ^= s << 13

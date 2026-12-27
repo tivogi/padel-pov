@@ -46,11 +46,6 @@ class Camera:
         step = (value - self.position[axis]) / rays[:, axis]
         return self.position + rays * step[:, None]
 
-    def floor_matrix(self) -> np.ndarray:
-        """The flat calibration this camera implies, pixels to metres."""
-        r, t = self.rotation, -self.rotation @ self.position
-        return normalised(np.linalg.inv(self.intrinsics @ np.c_[r[:, 0], r[:, 1], t]))
-
 
 def normalised(matrix) -> np.ndarray:
     matrix = np.asarray(matrix, float)

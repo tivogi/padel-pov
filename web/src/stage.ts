@@ -10,7 +10,7 @@ import { type Aim, type Cloth, Figure, type Look } from './figure.ts'
 import { clamp, type Gaze, gaze, look } from './gaze.ts'
 import { JOINTS, L_ANK, type Point, R_ANK, type Vec } from './point.ts'
 
-export const FLIGHT = 1.8 // seconds
+const FLIGHT = 1.8 // seconds
 export const WIPE = 0.35 // seconds that the board takes to say who won
 const LOOKS: Look[] = [
   { skin: '#d59a75', shirt: PAIR.far.fill, shorts: '#d96f5b', shoes: '#f5f7f2', hair: '#3a2420', head: 'hair long', racket: '#d96f5b' },

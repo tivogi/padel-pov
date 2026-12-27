@@ -254,7 +254,7 @@ class _Problem:
 
     # --- what each guess gets wrong ------------------------------------------------------------
 
-    def _arc_errors(self, chain: Chain, x: np.ndarray, layout: "_Layout") -> list[np.ndarray]:
+    def _arc_errors(self, x: np.ndarray, layout: "_Layout") -> list[np.ndarray]:
         """Errors that depend on one arc and on when it ends. `x` is (guesses, arcs, OWN + 1)."""
         place, speed, push = x[..., :3], x[..., 3:6], x[..., 6:9]
         begins, ends = x[..., 9], x[..., 10]
@@ -318,7 +318,7 @@ class _Problem:
         )
         steps = np.array([1e-4] * 3 + [1e-4] * 3 + [1e-3] * 3 + [1e-5] * 2)
         guesses = [x] + ([x + steps * row for row in np.eye(OWN + 1)] if with_slopes else [])
-        parts = self._arc_errors(chain, np.stack(guesses), layout)
+        parts = self._arc_errors(np.stack(guesses), layout)
         last, arriving = parts.pop(-2), parts.pop(-1)
         errors, rows, columns, slopes = [], [], [], []
         at = 0

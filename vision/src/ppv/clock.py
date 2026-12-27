@@ -9,7 +9,6 @@ import itertools
 
 import numpy as np
 
-STORED_FPS = 30.0
 FPS = 25.0
 CYCLE = 6
 # The repeated frame moves less than this share of what its neighbours move.

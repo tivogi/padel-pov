@@ -237,8 +237,10 @@ def picture(point: dict) -> str:
     ):
         out.append(_line(plan(*a), plan(*b), LINE, 1.5, 0.7))
     out.append(_line(plan(-5, 0), plan(5, 0), LINE, 4))
-    for player in point["players"]:
-        out.append(_path([plan(*p) for p in player["feet"] if p], GLASS, 2, 0.75))
+    out += [
+        _path([plan(*p) for p in player["feet"] if p], GLASS, 2, 0.75)
+        for player in point["players"]
+    ]
     path = point["ball"]["path"]
     out.append(_path([plan(p[0], p[2]) for p in path if p], BALL, 1.75, 0.95))
 

@@ -141,7 +141,7 @@ const checks: Record<string, (browser: Browser) => Promise<string>> = {
     assert.equal(seen.board, says)
     await page.waitForFunction((t) => Number((document.querySelector('#time') as HTMLInputElement).value) > t, first.serve + 0.1, { timeout: 30_000 })
     await page.keyboard.press(' ')
-    await page.waitForFunction(() => /^Saque/.test(document.querySelector('#fact')!.textContent!))
+    await page.waitForFunction(() => document.querySelector('#fact')!.textContent!.startsWith('Saque'))
     assert.equal(await page.locator('#call').evaluate((e) => e.style.getPropertyValue('--news')), '0')
     await page.keyboard.press('ArrowLeft')
     await page.keyboard.press('ArrowLeft')

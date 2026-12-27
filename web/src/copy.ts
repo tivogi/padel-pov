@@ -7,7 +7,7 @@ interface Spread {
   median: number // metres
 }
 /** The part of docs/evaluation.json that the page says aloud. No number of the page is written by hand. */
-export interface Evidence {
+interface Evidence {
   men: {
     hits: { f1: number; precision: number; recall: number; marked: number; interval: number[] }
     simple_rule_and_rules: { f1: number }
@@ -221,4 +221,3 @@ const en: typeof es = {
 }
 
 export const COPY = { es, en }
-export type Copy = typeof es

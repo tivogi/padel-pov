@@ -18,7 +18,7 @@ const LOWEST = -30
 const HIGHEST = 26
 const FLOOR = 1.32 // metres: nobody plays from the ground
 /** Around one's own hit: how long the eyes stay on the place, and what they may do to see it. */
-export const HOLD = { before: 0.1, after: 0.03 } // seconds
+const HOLD = { before: 0.1, after: 0.03 } // seconds
 const REACH = { yaw: 120, up: 62, down: -58, back: [0.65, 0.78, 0.9], comes: 0.55, goes: 0.5 }
 const EYE = 0.07 // metres from the middle of the head to the eyes
 const INSIDE = { x: 4.8, z: 9.8 } // the glass is at 5 and 10
@@ -91,7 +91,7 @@ export function look(g: Gaze, time: number, shape: number, settled = 1): { eye: 
  * 62 degrees up and down, unless a wide screen would show so much from side to side that the edges bend, or
  * a tall one so little that the ball gets lost. Around one's own hits, a little wider where one side is short.
  */
-export function lens(shape: number, near: number): number {
+function lens(shape: number, near: number): number {
   const side = tangent(46 + 10 * clamp((shape - 1.9) / 1.3, 0, 1))
   const short = clamp(Math.max(1.5 - shape, shape - 2.2) / 0.7, 0, 1)
   return clamp(tangent(31), tangent(27) / shape, side / shape) * (1 + 0.24 * near * short)
@@ -180,7 +180,7 @@ function limit(track: number[], step: number): number[] {
 }
 
 /** Gaussian average over time; `sigma` in seconds. It never makes a turn faster than it was. */
-export function soften(track: number[], sigma: number): number[] {
+function soften(track: number[], sigma: number): number[] {
   const reach = Math.ceil(sigma * RATE * 3)
   const weights = Array.from({ length: reach * 2 + 1 }, (_, i) => Math.exp(-(((i - reach) / (sigma * RATE)) ** 2) / 2))
   const total = weights.reduce((a, b) => a + b, 0)

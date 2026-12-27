@@ -159,7 +159,7 @@ def _best_chain(gain: np.ndarray, rules: Rules) -> list[tuple[int, int]]:
     return chain[::-1]
 
 
-def simple_rule(players, scene: np.ndarray, reach: float, turn: float) -> list[Contact]:
+def simple_rule(players, reach: float, turn: float) -> list[Contact]:
     """The baseline: the ball is next to a hand and changes direction sharply."""
     near = np.stack([s["ball_to_hand"] for s in players], 1)
     bend = np.stack([s["ball_turns"] for s in players], 1)

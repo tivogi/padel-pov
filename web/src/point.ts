@@ -11,14 +11,14 @@ export interface Player {
   eyes: (Vec | null)[]
   joints: (Vec[] | null)[]
 }
-export interface Hit {
+interface Hit {
   time: number
   player: number
   stroke: Stroke
   sure: number
   at: Vec
 }
-export interface Bounce {
+interface Bounce {
   time: number
   surface: Surface
   at: Vec

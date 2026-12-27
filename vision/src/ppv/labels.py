@@ -67,7 +67,8 @@ def fetch(raw: Path = RAW) -> Path:
             while block := answer.read(1 << 20):
                 out.write(block)
         part.replace(archive)
-    if hashlib.md5(archive.read_bytes()).hexdigest() != MD5:
+    # The publisher gives an MD5. It finds a broken download, which is all that is asked of it.
+    if hashlib.md5(archive.read_bytes(), usedforsecurity=False).hexdigest() != MD5:
         raise ValueError(f"{archive} is not the published file: delete it and try again")
     if not folder.exists():
         with zipfile.ZipFile(archive) as packed:

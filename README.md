@@ -90,4 +90,12 @@ uv run ppv viewer
 
 Data: [PadelTracker100](https://doi.org/10.5281/zenodo.17020011), by Bada-Nerin and others (CC BY 4.0), described in [Data in Brief](https://doi.org/10.1016/j.dib.2026.112546). The points in `web/public/points` are derived from it: identities, hits, strokes, bodies in space and the path of the ball were added, and repeated frames removed. Body proportions: Drillis and Contini (1966). 3D: [three.js](https://github.com/mrdoob/three.js) (MIT). Type: Saira (OFL). Court: [rules of the International Padel Federation](https://www.padelfip.com/wp-content/uploads/2025/12/FIP_Rules-of-Padel.pdf).
 
-Built with [Claude Code](https://claude.com/claude-code). The prompts for each stage are in [prompts](prompts/README.md).
+## How it was built
+
+With [Claude Code](https://claude.com/claude-code), one stage at a time. Every agent reads the same [instructions](AGENTS.md), each stage has its [prompt](prompts/README.md), and each decision is [written down](docs/adr/README.md) with what was discarded. One command, `node check.mjs`, runs every check here and in CI. The files with results are [closed](.claude/settings.json) to edits by hand, and [a reviewer](.claude/agents/reviewer.md) that did not write the change looks for the mistakes this project is prone to.
+
+## License
+
+Copyright © 2026 Tomás Vicente. You may read and run this code for noncommercial purposes. Changing it, copying it into another project or distributing it needs my written permission: [PolyForm Strict 1.0.0](LICENSE). The source is public, but this is not open source.
+
+What comes from others keeps its own licence: [NOTICE.md](NOTICE.md).

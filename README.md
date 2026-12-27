@@ -2,9 +2,11 @@
 
 A real padel point, filmed by one camera, rebuilt in 3D. Press a player and live it through their eyes.
 
-[![The camera leaves the stand, flies into the eyes of player 4 and stays there while the point goes on](docs/img/eyes.gif)](docs/video/padel-pov.mp4)
+[![The camera leaves the stand, flies into the eyes of player 4 and stays there while the point goes on](docs/img/eyes.gif)](https://github.com/user-attachments/assets/6065bafa-81fd-435b-bcaf-8d4e94190240)
 
-[Watch the video](docs/video/padel-pov.mp4), 26 seconds with sound.
+The whole story, 26 seconds with sound.
+
+https://github.com/user-attachments/assets/6065bafa-81fd-435b-bcaf-8d4e94190240
 
 | Through the eyes of player 4 | The same instant, as the camera saw it |
 |---|---|
